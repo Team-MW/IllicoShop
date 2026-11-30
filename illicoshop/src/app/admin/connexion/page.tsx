@@ -19,9 +19,10 @@ export default async function LoginPage() {
     return (
       <main className="on-dark flex min-h-dvh flex-col items-center justify-center gap-6 bg-ink px-4 py-10">
         <Logo className="text-white" />
-        {/* Pas d'inscription libre : un compte n'a aucun accès tant qu'un administrateur ne lui a pas attribué de rôle. */}
-        <SignIn routing="hash" forceRedirectUrl="/admin" appearance={{ elements: { footerAction: { display: 'none' } }, variables: { colorPrimary: '#0c1222', borderRadius: '0.75rem' } }} />
-        <p className="max-w-sm text-center text-xs text-white/50">Accès réservé au personnel de l’agence.</p>
+        {/* Un seul écran pour se connecter ou créer son compte. Créer un compte ne donne aucun accès :
+            il faut ensuite qu'un administrateur attribue un rôle (ou être l'adresse ADMIN_EMAIL). */}
+        <SignIn routing="hash" withSignUp forceRedirectUrl="/admin" signUpForceRedirectUrl="/admin" appearance={{ variables: { colorPrimary: '#0c1222', borderRadius: '0.75rem' } }} />
+        <p className="max-w-sm text-center text-xs leading-relaxed text-white/50">Accès réservé au personnel de l’agence. Un nouveau compte n’a accès à rien tant qu’un administrateur ne lui a pas attribué de rôle.</p>
       </main>
     );
   }

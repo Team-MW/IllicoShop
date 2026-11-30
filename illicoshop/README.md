@@ -1,15 +1,35 @@
 # IllicoShop
 
-Location de véhicules utilitaires (fourgons, camions avec hayon, remorques) — agence du 3 rue Émile Baudot, 31770 Colomiers.
+Location de véhicules utilitaires (fourgons, camion avec hayon, camions porteurs) — agence du 3 rue Émile Baudot, 31770 Colomiers.
 
 Application **Next.js 16** (App Router, React 19, TypeScript, Tailwind CSS 4) : site client, réservation, paiement et caution, espace agence.
+
+## Mise en ligne : liste de contrôle
+
+À faire chez l'hébergeur (variables d'environnement), dans l'ordre :
+
+| # | Variable(s) | Pourquoi | Sans elle |
+|---|---|---|---|
+| 1 | `SUPABASE_URL`, `SUPABASE_SECRET_KEY` | Conserver les données (réservations, pièces clients). | Sur Vercel, les données s'effacent. |
+| 2 | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `NEXT_PUBLIC_CLERK_SIGN_IN_URL=/admin/connexion` | Connexion sécurisée de l'espace agence. | Compte de démonstration aux identifiants publics. |
+| 3 | `ADMIN_EMAIL` | Désigne le premier administrateur. | **Personne ne peut entrer dans l'espace agence** (avec Clerk). |
+| 4 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Vrais paiements et cautions. | Paiements simulés : aucun argent encaissé. |
+| 5 | `APP_MODE=production`, `PUBLIC_URL` | Interdit toute simulation ; à activer pour l'ouverture réelle. | Mode démonstration. |
+
+Puis, une fois le site déployé :
+
+1. Ouvrir `/admin`, créer son compte avec l'adresse indiquée dans `ADMIN_EMAIL` : il devient administrateur dès que Clerk a vérifié l'adresse.
+2. Les autres membres de l'agence créent leur compte de la même façon ; l'administrateur leur attribue un rôle dans « Utilisateurs ». Un compte sans rôle n'a accès à rien.
+3. Renseigner dans l'espace agence : téléphone, horaires, SIRET, tarifs et cautions des véhicules, immatriculations, tarifs des options, conditions particulières du contrat.
+4. Dans Stripe, vérifier que le point de notification (webhook) pointe vers `/api/v1/webhooks/payments`.
+5. Faire relire le contrat et les conditions par un juriste, puis déclarer le site dans Google Search Console et y soumettre `/sitemap.xml`.
 
 ## Démarrer
 
 ```bash
 npm install
 npm run dev        # http://localhost:3000
-npm test           # 16 tests (règles métier, paiement/caution, dossier client, stockage)
+npm test           # 17 tests (règles métier, paiement/caution, dossier client, stockage)
 npm run test:supabase   # 5 tests contre le vrai projet Supabase (.env.local requis)
 npm run build && npm start
 ```
@@ -103,6 +123,15 @@ Avec Clerk :
 ## Sécurité
 
 Cookie de session `HttpOnly` + `SameSite=Strict` (seul le hachage du jeton est stocké), mots de passe scrypt avec sel, limitation des essais de connexion, CSP avec nonce, `X-Frame-Options`, `nosniff`, `Referrer-Policy: no-referrer` (le jeton de suivi ne fuit pas). Les modifications passent par des Server Actions : POST uniquement, avec contrôle d'origine intégré à Next.js — c'est ce qui remplace l'en-tête `X-CSRF-Token` de l'ancienne API.
+
+## Organisation du site public
+
+- **Location** : `/catalogue`, fiches `/vehicule/[id]`, pages par type (`/location-fourgon`, `/location-camion-hayon`, `/location-camion`), `/location-utilitaire-demenagement`, `/location-utilitaire-toulouse`, `/avec-chauffeur`.
+- **Guides** : `/guide` et ses quatre guides (choisir son utilitaire, permis, caution, préparer sa location).
+- **Parcours client** : `/reservation/[id]` → `/suivi?token=…` (numéro de réservation, étapes, paiement, caution) → `/paiement`.
+- **Référencement** : métadonnées et adresse canonique par page (`lib/seo.ts`), données structurées (`components/Seo.tsx`), `sitemap.xml`, `robots.txt`, image de partage. La liste des pages de contenu est centralisée dans `content/links.ts`.
+- Un véhicule publié sans tarif s'affiche « tarif sur demande » : visible, mais non réservable en ligne.
+- Garde-fous : 3 demandes en attente au maximum par adresse e-mail, 40 demandes par heure sur le site.
 
 ## Reste à faire
 

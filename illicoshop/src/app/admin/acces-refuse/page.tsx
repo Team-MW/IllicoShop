@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { ClerkSignOut } from '@/components/SignOut';
 import { logoutAction } from '../actions';
 import { getAuthState } from '@/lib/auth';
-import { clerkEnabled } from '@/lib/config';
+import { clerkEnabled, getConfig } from '@/lib/config';
 import { ROLE_LABEL } from '@/lib/format';
 
 export default async function DeniedPage() {
@@ -24,6 +24,12 @@ export default async function DeniedPage() {
           </>
         )}
       </p>
+      {!user && !getConfig().adminEmail && (
+        <p className="max-w-md rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-left text-sm text-amber-950">
+          <strong>Configuration à terminer.</strong> Aucun premier administrateur n’est désigné. Le responsable du site doit ajouter la variable <code>ADMIN_EMAIL</code> (l’adresse e-mail de l’administrateur) chez l’hébergeur, puis
+          redéployer : ce compte recevra alors le rôle administrateur à sa prochaine connexion.
+        </p>
+      )}
       <div className="flex gap-3">
         {user && user.role !== 'chauffeur' && (
           <Link href="/admin" className="btn btn-dark">

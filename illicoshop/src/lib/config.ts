@@ -51,7 +51,8 @@ export function configErrors(cfg: AppConfig = getConfig()): string[] {
   if (cfg.mode !== 'production') return [];
   const errors: string[] = [];
   if (!cfg.adminEmail) errors.push('ADMIN_EMAIL manquant');
-  if (!cfg.adminPassword || cfg.adminPassword.length < 12) errors.push('ADMIN_PASSWORD manquant ou trop court (12 caractères minimum)');
+  // Avec Clerk, le mot de passe est géré par Clerk : seul l'e-mail du premier administrateur est nécessaire.
+  if (!clerkEnabled() && (!cfg.adminPassword || cfg.adminPassword.length < 12)) errors.push('ADMIN_PASSWORD manquant ou trop court (12 caractères minimum)');
   if (!cfg.stripeSecretKey) errors.push('STRIPE_SECRET_KEY manquant');
   if (!cfg.stripeWebhookSecret) errors.push('STRIPE_WEBHOOK_SECRET manquant');
   if (!process.env.PUBLIC_URL) errors.push('PUBLIC_URL manquant');
