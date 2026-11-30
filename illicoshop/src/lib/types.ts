@@ -4,7 +4,7 @@
 export type Role = 'chauffeur' | 'agent' | 'responsable' | 'admin';
 export const ROLES: Role[] = ['chauffeur', 'agent', 'responsable', 'admin'];
 
-export type VehicleCategory = 'fourgon' | 'caisse_hayon' | 'remorque';
+export type VehicleCategory = 'fourgon' | 'caisse_hayon' | 'camion' | 'remorque';
 export type VehicleStatus = 'publie' | 'brouillon';
 
 export interface Photo {

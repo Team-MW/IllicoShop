@@ -155,7 +155,13 @@ export default async function VehiclePage({ params, searchParams }: Props) {
                 )}
               </>
             ) : (
-              <p className="mt-4 text-sm text-muted italic">Tarif à confirmer : contactez l’agence.</p>
+              <div className="mt-6 border-t border-line pt-5">
+                <p className="font-display text-2xl font-extrabold">Tarif sur demande</p>
+                <p className="mt-2 text-sm leading-relaxed text-muted">Ce véhicule n’est pas encore réservable en ligne. Contactez l’agence pour connaître son tarif et sa disponibilité sur vos dates.</p>
+                <Link href="/agence" className="btn btn-primary btn-lg mt-5 w-full">
+                  Contacter l’agence <Icon name="arrow" className="size-4" />
+                </Link>
+              </div>
             )}
           </div>
           <ul className="mt-4 space-y-2 px-2 text-xs text-muted">

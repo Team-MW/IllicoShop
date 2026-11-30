@@ -12,7 +12,7 @@ export function AdminReservationForm({ vehicles, options, debut, fin }: { vehicl
       <input type="hidden" name="idem" value={idem} />
       <div className="sm:col-span-2">
         <label className="label" htmlFor="vehicleId">
-          Véhicule (publiés uniquement)
+          Véhicule (publiés et tarifés uniquement)
         </label>
         <select id="vehicleId" name="vehicleId" className="input" required>
           {vehicles.map((v) => (

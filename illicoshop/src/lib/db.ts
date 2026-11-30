@@ -6,7 +6,7 @@ import { hashPassword } from './password';
 import { defaultSettings, seedOptions, seedVehicles } from './seed';
 import type { Db } from './types';
 
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 export const newId = (prefix: string) => `${prefix}_${randomBytes(8).toString('hex')}`;
 
@@ -32,11 +32,35 @@ function emptyDb(now: number): Db {
   };
 }
 
+/**
+ * Version 2 : le vrai parc de l'agence remplace les « utilitaires proposés » génériques.
+ * Une proposition déjà modifiée, publiée ou utilisée par une réservation n'est pas touchée,
+ * et un véhicule existant n'est jamais écrasé.
+ */
+function addRealFleet(db: Db, fresh: Db): void {
+  const used = new Set([...db.reservations.map((r) => r.vehicleId), ...db.blocks.map((b) => b.vehicleId)]);
+  db.vehicles = db.vehicles.filter((v) => !(/^Utilitaire proposé n° \d+$/.test(v.name) && !v.confirmed && v.status === 'brouillon' && !used.has(v.id)));
+  for (const v of fresh.vehicles) {
+    const existing = db.vehicles.find((x) => x.id === v.id);
+    if (!existing) db.vehicles.push(v);
+    else if (existing.name === v.name) {
+      // Même véhicule : on complète uniquement les caractéristiques encore vides, sans rien écraser.
+      if (existing.seats === null) existing.seats = v.seats;
+      if (existing.fuel === null) existing.fuel = v.fuel;
+      if (existing.volumeM3 === null) existing.volumeM3 = v.volumeM3;
+    }
+  }
+  const order = fresh.vehicles.map((v) => v.id);
+  const rank = (id: string) => (order.includes(id) ? order.indexOf(id) : order.length);
+  db.vehicles.sort((a, b) => rank(a.id) - rank(b.id));
+}
+
 /** Migrations : complète une base plus ancienne sans rien écraser. */
 function migrate(db: Db): Db {
   const fresh = emptyDb(Date.now());
   const merged = { ...fresh, ...db } as Db;
   merged.settings = { ...fresh.settings, ...db.settings, agency: { ...fresh.settings.agency, ...db.settings?.agency } };
+  if ((db.version ?? 1) < 2) addRealFleet(merged, fresh);
   merged.version = DB_VERSION;
   return merged;
 }

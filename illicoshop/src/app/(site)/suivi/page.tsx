@@ -9,7 +9,7 @@ import { getStore } from '@/lib/db';
 import { computeTotals, currentDeposit, depositView, depositWindowOpensAt, onlinePaymentAmount } from '@/lib/finance';
 import { DEPOSIT_LABEL, DEPOSIT_TONE, METHOD_LABEL, STATUS_LABEL, STATUS_TONE, euro, euroOr } from '@/lib/format';
 import { findByToken } from '@/lib/services';
-import { fmtDateTime, fmtShortDateTime } from '@/lib/time';
+import { fmtDateTime, fmtShortDate, fmtShortDateTime } from '@/lib/time';
 import type { ReservationStatus } from '@/lib/types';
 
 export const metadata: Metadata = { title: 'Suivi de réservation', robots: { index: false, follow: false } };
@@ -64,6 +64,33 @@ export default async function SuiviPage({ searchParams }: { searchParams: Promis
   const view = depositView(dep, now);
   const windowOpens = depositWindowOpensAt(res, db.settings);
   const canDeposit = !!dep && dep.method !== 'tpe' && (view === 'requested' || view === 'pending') && ['attente_validation', 'confirmee'].includes(res.status);
+  // Étapes du dossier, dans l'ordre vécu par le client.
+  const stopped = res.status === 'refusee' || res.status === 'annulee';
+  const after = (list: ReservationStatus[]) => list.includes(res.status);
+  const depositNeeded = res.depositCents !== 0;
+  const depositDone = view === 'authorized' || view === 'captured' || view === 'released';
+  const steps = [
+    { label: 'Demande envoyée', done: true },
+    { label: 'Validation', done: after(['confirmee', 'en_cours', 'terminee', 'cloturee']) },
+    { label: 'Paiement', done: t.dueCents === 0 },
+    ...(depositNeeded ? [{ label: 'Caution', done: depositDone || after(['en_cours', 'terminee', 'cloturee']) }] : []),
+    { label: 'Départ', done: after(['en_cours', 'terminee', 'cloturee']) },
+    { label: 'Retour', done: after(['terminee', 'cloturee']) },
+  ];
+  const currentIndex = steps.findIndex((st) => !st.done);
+  const nextStep = stopped
+    ? STATUS_HELP[res.status]
+    : res.status === 'cloturee' || res.status === 'terminee' || res.status === 'en_cours'
+      ? STATUS_HELP[res.status]
+      : payAmount > 0
+        ? `Réglez ${euro(payAmount)} en ligne ci-dessous${res.status === 'attente_validation' ? ' ; l’agence valide votre demande en parallèle.' : '.'}`
+        : res.status === 'attente_validation'
+          ? 'Votre demande est enregistrée et le véhicule vous est réservé. L’agence la valide dans les meilleurs délais.'
+          : canDeposit && now >= windowOpens
+            ? 'Déposez la caution ci-dessous (empreinte bancaire, non débitée).'
+            : depositNeeded && !depositDone
+              ? 'Il reste la caution : l’agence vous indiquera quand et comment la déposer (en ligne ou sur place).'
+              : `Tout est prêt. Présentez-vous à l’agence le ${fmtDateTime(res.startUtc)} avec votre permis et une pièce d’identité.`;
   const history = db.payments.filter((p) => p.reservationId === res.id && p.status === 'succeeded').sort((a, b) => a.createdAt - b.createdAt);
 
   return (
@@ -85,16 +112,47 @@ export default async function SuiviPage({ searchParams }: { searchParams: Promis
         </p>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="eyebrow">Réservation {res.number}</p>
-          <h1 className="mt-1 text-3xl font-extrabold">{res.vehicleName}</h1>
+      <header className="on-dark overflow-hidden rounded-3xl bg-ink text-white">
+        <div className="flex flex-wrap items-start justify-between gap-4 p-6 sm:p-8">
+          <div>
+            <p className="text-xs font-bold tracking-[0.18em] text-white/50 uppercase">Numéro de réservation</p>
+            <p className="mt-1 font-display text-4xl font-extrabold tracking-tight text-lime sm:text-5xl">{res.number}</p>
+            <h1 className="mt-3 font-sans text-lg font-semibold tracking-normal">
+              {res.vehicleName} · du {fmtShortDate(res.startUtc)} au {fmtShortDate(res.endUtc)}
+            </h1>
+          </div>
+          <Badge tone={STATUS_TONE[res.status]}>{STATUS_LABEL[res.status]}</Badge>
         </div>
-        <Badge tone={STATUS_TONE[res.status]}>{STATUS_LABEL[res.status]}</Badge>
-      </div>
-      <p className="mt-3 text-muted">{STATUS_HELP[res.status]}</p>
+        {!stopped && (
+          <ol className="grid grid-cols-2 gap-px border-t border-ink-line bg-ink-line sm:grid-cols-3 lg:grid-cols-6" aria-label="Étapes de votre réservation">
+            {steps.map((st, i) => {
+              const state = st.done ? 'done' : i === currentIndex ? 'current' : 'todo';
+              return (
+                <li key={st.label} className="flex items-center gap-2.5 bg-ink px-4 py-3.5 text-sm" aria-current={state === 'current' ? 'step' : undefined}>
+                  <span
+                    className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
+                      state === 'done' ? 'bg-lime text-ink' : state === 'current' ? 'bg-white text-ink ring-4 ring-white/20' : 'border border-white/25 text-white/40'
+                    }`}
+                  >
+                    {state === 'done' ? <Icon name="check" className="size-3.5" /> : i + 1}
+                  </span>
+                  <span className={state === 'todo' ? 'text-white/40' : 'font-semibold'}>{st.label}</span>
+                </li>
+              );
+            })}
+          </ol>
+        )}
+      </header>
 
-      <div className="mt-8 grid gap-6 md:grid-cols-2">
+      <div className={`mt-4 flex items-start gap-3 rounded-2xl border px-5 py-4 ${stopped ? 'border-line bg-white' : 'border-lime-deep/60 bg-lime/25'}`} role="status">
+        <Icon name={stopped ? 'info' : 'arrow'} className="mt-0.5 size-5" />
+        <div>
+          <p className="text-xs font-bold tracking-wide text-ink/60 uppercase">{stopped ? 'État de votre dossier' : 'Prochaine étape'}</p>
+          <p className="mt-0.5 font-semibold">{nextStep}</p>
+        </div>
+      </div>
+
+      <div className="mt-6 grid gap-6 md:grid-cols-2">
         <section className="card p-6">
           <h2 className="text-lg font-bold">Votre location</h2>
           <dl className="mt-4 space-y-3 text-sm">

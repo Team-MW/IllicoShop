@@ -28,7 +28,7 @@ test('configuration : Supabase est bien le stockage actif', () => {
 
 test('première lecture : base de départ créée avec le compte administrateur', async () => {
   const db = await getStore().read();
-  assert.equal(db.vehicles.length, 8);
+  assert.equal(db.vehicles.length, 10);
   assert.equal(db.users.length, 1);
   assert.equal(db.settings.agency.city, 'Colomiers');
 });

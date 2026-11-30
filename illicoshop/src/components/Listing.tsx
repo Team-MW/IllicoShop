@@ -29,7 +29,8 @@ export async function Listing({
   const vehicles = db.vehicles
     .filter((v) => v.status === 'publie' && categories.includes(v.category) && (!cat || v.category === cat))
     .map((v) => ({ v, ...offerFor(db, v, period) }))
-    .sort((a, b) => Number(b.available ?? true) - Number(a.available ?? true));
+    // D'abord les véhicules réservables en ligne et disponibles, puis ceux « sur demande ».
+    .sort((a, b) => Number(b.v.pricePerDayCents !== null) - Number(a.v.pricePerDayCents !== null) || Number(b.available ?? true) - Number(a.available ?? true));
   const filters: [string, string][] = [['', 'Tous'], ...categories.map((c) => [c, CATEGORY_LABEL[c]] as [string, string])];
 
   return (

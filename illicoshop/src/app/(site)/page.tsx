@@ -50,7 +50,7 @@ export default async function HomePage() {
             L’utilitaire qu’il vous faut, <span className="text-lime">illico.</span>
           </h1>
           <p className="mt-5 max-w-xl text-lg leading-relaxed text-white/70">
-            Fourgons et camions avec hayon à louer à Colomiers. Choisissez vos dates, voyez le prix total, réservez en quelques minutes.
+            Fourgons et camions à louer à Colomiers. Choisissez vos dates, voyez le prix total, réservez en quelques minutes.
           </p>
         </div>
       </section>

@@ -819,7 +819,7 @@ export async function closeReservation(resId: string, actor: string): Promise<vo
 // ───────────────────────── Véhicules ─────────────────────────
 
 export type VehicleInput = Omit<Vehicle, 'id' | 'status' | 'photos' | 'createdAt'>;
-const CATEGORIES: VehicleCategory[] = ['fourgon', 'caisse_hayon', 'remorque'];
+const CATEGORIES: VehicleCategory[] = ['fourgon', 'caisse_hayon', 'camion', 'remorque'];
 
 function assertVehicleInput(v: VehicleInput) {
   if (v.name.trim().length < 2) throw new AppError('Nom du véhicule obligatoire.');
@@ -837,12 +837,14 @@ function assertVehicleInput(v: VehicleInput) {
   if (v.volumeM3 !== null && (!Number.isFinite(v.volumeM3) || v.volumeM3 < 0)) throw new AppError('Volume invalide.');
 }
 
-/** Ce qui manque pour pouvoir publier un véhicule. */
+/**
+ * Ce qui manque pour pouvoir publier un véhicule.
+ * Un véhicule confirmé peut être présenté sans tarif : il s'affiche alors « tarif sur demande »
+ * et n'est pas réservable en ligne tant que l'agence n'a pas fixé son prix.
+ */
 export function publishBlockers(v: Vehicle): string[] {
   const out: string[] = [];
   if (!v.confirmed) out.push('véhicule non confirmé comme faisant partie du parc');
-  if (v.pricePerDayCents === null) out.push('prix par jour non défini');
-  if (!v.license) out.push('permis requis non renseigné');
   if (!v.description) out.push('description manquante');
   return out;
 }

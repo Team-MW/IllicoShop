@@ -52,9 +52,14 @@ export default async function PaymentReturnPage({ searchParams }: { searchParams
         </span>
         <h1 className="mt-5 text-2xl font-extrabold">{view.title}</h1>
         <p className="mt-2 text-sm leading-relaxed">{view.text}</p>
-        {res && <p className="mt-1 text-xs opacity-70">Réservation {res.number}</p>}
-        <Link href={back} className="btn btn-dark mt-6">
-          Retour à ma réservation
+        {res && (
+          <p className="mx-auto mt-5 inline-block rounded-xl bg-ink px-5 py-3 text-left text-white">
+            <span className="block text-[11px] font-bold tracking-[0.18em] text-white/50 uppercase">Numéro de réservation</span>
+            <span className="font-display text-2xl font-extrabold text-lime">{res.number}</span>
+          </p>
+        )}
+        <Link href={back} className="btn btn-dark mt-6 flex w-full sm:mx-auto sm:w-auto">
+          Suivre ma réservation
         </Link>
       </div>
     </div>

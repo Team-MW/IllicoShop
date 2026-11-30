@@ -29,7 +29,6 @@ export function VehicleCard({ vehicle: v, quote, available, href }: { vehicle: V
               {v.name}
             </Link>
           </h3>
-          {v.note && <p className="mt-1 text-xs text-muted italic">{v.note}</p>}
         </div>
         <ul className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs font-medium text-ink/70">
           {specChips(v).map((c) => (
@@ -57,10 +56,17 @@ export function VehicleCard({ vehicle: v, quote, available, href }: { vehicle: V
                 <p className="mt-1 text-xs text-muted">Choisissez vos dates pour le prix total</p>
               </>
             ) : (
-              <p className="text-sm text-muted italic">Tarif à confirmer</p>
+              <>
+                <p className="font-display text-lg leading-none font-extrabold">Tarif sur demande</p>
+                <p className="mt-1 text-xs text-muted">Contactez l’agence pour un devis</p>
+              </>
             )}
           </div>
-          {available === false ? (
+          {v.pricePerDayCents === null ? (
+            <Link href={href} className="btn btn-outline btn-sm">
+              Voir <Icon name="arrow" className="size-3.5" />
+            </Link>
+          ) : available === false ? (
             <Badge tone="danger">Indisponible à ces dates</Badge>
           ) : (
             <Link href={href} className="btn btn-dark btn-sm">

@@ -24,14 +24,6 @@ export function Logo({ className = '' }: { className?: string }) {
   );
 }
 
-export function DemoBanner() {
-  return (
-    <div className="bg-amber-300 px-4 py-2 text-center text-xs font-semibold text-ink" role="note">
-      Mode démonstration — les paiements et cautions sont simulés, aucune somme n’est débitée.
-    </div>
-  );
-}
-
 export function Header() {
   return (
     <header className="on-dark sticky top-0 z-40 border-b border-ink-line bg-ink text-white">

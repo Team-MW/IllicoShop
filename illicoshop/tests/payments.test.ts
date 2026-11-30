@@ -123,8 +123,10 @@ test('pas de double réservation, idempotence, brouillons non réservables', asy
     (e: unknown) => e instanceof AppError && e.status === 409,
   );
   // Véhicule proposé (brouillon) : ni réservable ni publiable tant qu'il n'est pas confirmé.
-  await assert.rejects(async () => book('U03'), /pas réservable/);
-  await assert.rejects(async () => svc.setVehiclePublished('U03', true, ACTOR), /Publication refusée/);
+  await assert.rejects(async () => book('R01'), /pas réservable/);
+  // Véhicule publié « tarif sur demande » : visible, mais pas réservable en ligne.
+  await assert.rejects(async () => book('U03'), /Tarif non défini/);
+  await assert.rejects(async () => svc.setVehiclePublished('R01', true, ACTOR), /Publication refusée/);
   assert.equal(svc.findByToken((await getStore().read()), 'x'.repeat(48)), null);
 });
 
