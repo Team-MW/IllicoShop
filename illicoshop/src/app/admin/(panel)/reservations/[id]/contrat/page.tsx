@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: 'Contrat de location' };
 /** Valeur connue, ou ligne pointillée à compléter à la main : rien n'est inventé sur un contrat. */
 function Fill({ value, wide = false, narrow = false }: { value?: string | number | null; wide?: boolean; narrow?: boolean }) {
   if (value !== null && value !== undefined && value !== '') return <strong className="font-semibold">{value}</strong>;
-  return <span className={`inline-block border-b border-dotted border-ink/60 align-baseline ${wide ? 'w-56' : narrow ? 'w-20' : 'w-36'}`}>&nbsp;</span>;
+  return <span className={`inline-block border-b border-dotted border-ink/60 align-baseline ${wide ? 'w-56' : narrow ? 'w-20' : 'w-36'} max-w-full`}>&nbsp;</span>;
 }
 
 const frDate = (iso?: string) => (iso && /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso.split('-').reverse().join('/') : null);
@@ -21,8 +21,8 @@ const frDate = (iso?: string) => (iso && /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso.s
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex gap-2 py-0.5">
-      <dt className="w-40 shrink-0 text-ink/60">{label}</dt>
-      <dd className="min-w-0 flex-1">{children}</dd>
+      <dt className="w-28 shrink-0 text-ink/60 sm:w-40 print:w-40">{label}</dt>
+      <dd className="min-w-0 flex-1 break-words">{children}</dd>
     </div>
   );
 }
@@ -68,7 +68,7 @@ export default async function ContractPage({ params }: { params: Promise<{ id: s
       <div className="mb-6 space-y-4 print:hidden">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-3xl font-extrabold">Contrat de location</h1>
+            <h1 className="text-2xl font-extrabold sm:text-3xl">Contrat de location</h1>
             <Link href={`/admin/reservations/${res.id}`} className="text-sm underline">
               ← Retour à la réservation {res.number}
             </Link>
@@ -86,16 +86,16 @@ export default async function ContractPage({ params }: { params: Promise<{ id: s
         )}
       </div>
 
-      <article className="contract-sheet mx-auto max-w-[210mm] rounded-sm border border-line bg-white p-8 text-[13px] leading-normal shadow-card sm:p-12">
-        <header className="flex items-start justify-between gap-6 border-b-2 border-ink pb-4">
+      <article className="contract-sheet mx-auto max-w-[210mm] overflow-hidden rounded-sm border border-line bg-white p-4 text-[12px] leading-normal break-words shadow-card sm:p-12 sm:text-[13px]">
+        <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 border-b-2 border-ink pb-4">
           <div>
             <p className="font-display text-2xl font-extrabold tracking-tight">{a.name}</p>
             <p className="text-ink/70">
               {a.address}, {a.zip} {a.city}
             </p>
           </div>
-          <div className="text-right">
-            <h2 className="font-display text-xl font-extrabold uppercase">Contrat de location</h2>
+          <div className="sm:text-right print:text-right">
+            <h2 className="font-display text-lg font-extrabold uppercase sm:text-xl">Contrat de location</h2>
             <p>
               N° <strong>{res.number}</strong>
             </p>
@@ -103,8 +103,8 @@ export default async function ContractPage({ params }: { params: Promise<{ id: s
           </div>
         </header>
 
-        <div className="mt-4 grid gap-4 sm:grid-cols-2 print:grid-cols-2">
-          <section className="rounded border border-ink/25 p-3">
+        <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 print:grid-cols-2">
+          <section className="min-w-0 rounded border border-ink/25 p-3">
             <h3 className="mb-1 font-sans text-xs font-bold tracking-widest text-ink/60 uppercase">Le loueur</h3>
             <dl>
               <Row label="Raison sociale"><Fill value={a.legalName ?? null} /></Row>
@@ -115,7 +115,7 @@ export default async function ContractPage({ params }: { params: Promise<{ id: s
               <Row label="E-mail"><Fill value={a.email} /></Row>
             </dl>
           </section>
-          <section className="rounded border border-ink/25 p-3">
+          <section className="min-w-0 rounded border border-ink/25 p-3">
             <h3 className="mb-1 font-sans text-xs font-bold tracking-widest text-ink/60 uppercase">Le locataire (conducteur)</h3>
             <dl>
               <Row label="Nom et prénom"><Fill value={c.name} /></Row>
@@ -130,8 +130,8 @@ export default async function ContractPage({ params }: { params: Promise<{ id: s
           </section>
         </div>
 
-        <div className="mt-4 grid gap-4 sm:grid-cols-2 print:grid-cols-2">
-          <section className="rounded border border-ink/25 p-3">
+        <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 print:grid-cols-2">
+          <section className="min-w-0 rounded border border-ink/25 p-3">
             <h3 className="mb-1 font-sans text-xs font-bold tracking-widest text-ink/60 uppercase">Le véhicule</h3>
             <dl>
               <Row label="Désignation"><Fill value={res.vehicleName} /></Row>
@@ -143,7 +143,7 @@ export default async function ContractPage({ params }: { params: Promise<{ id: s
               <Row label="Carburant au retour"><Fill value={res.return?.fuel} /></Row>
             </dl>
           </section>
-          <section className="rounded border border-ink/25 p-3">
+          <section className="min-w-0 rounded border border-ink/25 p-3">
             <h3 className="mb-1 font-sans text-xs font-bold tracking-widest text-ink/60 uppercase">La location</h3>
             <dl>
               <Row label="Départ prévu"><Fill value={fmtDateTime(res.startUtc)} /></Row>
@@ -245,7 +245,7 @@ export default async function ContractPage({ params }: { params: Promise<{ id: s
           <p>
             Fait à {a.city}, le <Fill />, en deux exemplaires.
           </p>
-          <div className="mt-4 grid grid-cols-2 gap-6">
+          <div className="mt-4 grid grid-cols-2 gap-3 sm:gap-6">
             {['Le loueur', 'Le locataire'].map((who) => (
               <div key={who} className="h-32 rounded border border-ink/40 p-3">
                 <p className="font-bold">{who}</p>

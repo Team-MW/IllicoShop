@@ -45,19 +45,19 @@ export function ReservationForm({
   const total = rentalCents + options.filter((o) => selected.includes(o.id)).reduce((s, o) => s + optionTotal(o), 0);
 
   return (
-    <form action={action} onSubmit={onSubmit} className="grid gap-8 lg:grid-cols-[1.5fr_1fr]">
+    <form action={action} onSubmit={onSubmit} className="grid grid-cols-1 gap-6 sm:gap-8 lg:grid-cols-[1.5fr_1fr]">
       <input type="hidden" name="vehicleId" value={vehicleId} />
       <input type="hidden" name="debut" value={debut} />
       <input type="hidden" name="fin" value={fin} />
       <input type="hidden" name="idem" value={idem} />
 
-      <div className="space-y-6">
+      <div className="min-w-0 space-y-6">
         {options.length > 0 && (
-          <fieldset className="card p-6">
+          <fieldset className="card p-5 sm:p-6">
             <legend className="float-left mb-4 text-lg font-bold">Options</legend>
             <div className="clear-both space-y-2.5">
               {options.map((o) => (
-                <label key={o.id} className="flex cursor-pointer items-center gap-3 rounded-xl border border-line px-4 py-3 has-checked:border-ink has-checked:bg-paper">
+                <label key={o.id} className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border border-line px-4 py-3 has-checked:border-ink has-checked:bg-paper">
                   <input
                     type="checkbox"
                     name="options"
@@ -77,7 +77,7 @@ export function ReservationForm({
           </fieldset>
         )}
 
-        <fieldset className="card p-6">
+        <fieldset className="card p-5 sm:p-6">
           <legend className="float-left mb-4 text-lg font-bold">Vos coordonnées</legend>
           <div className="clear-both grid gap-4 sm:grid-cols-2">
             <div className="sm:col-span-2">
@@ -109,8 +109,8 @@ export function ReservationForm({
         </fieldset>
       </div>
 
-      <aside className="lg:sticky lg:top-24 lg:self-start">
-        <div className="card p-6">
+      <aside className="min-w-0 lg:sticky lg:top-24 lg:self-start">
+        <div className="card p-5 sm:p-6">
           <h2 className="text-lg font-bold">Récapitulatif</h2>
           <dl className="mt-4 space-y-2.5 text-sm">
             <div className="flex justify-between">
@@ -139,7 +139,7 @@ export function ReservationForm({
             </div>
           </dl>
           <label className="mt-5 flex cursor-pointer items-start gap-3 text-sm">
-            <input type="checkbox" name="terms" required className="mt-0.5 size-4 accent-ink" />
+            <input type="checkbox" name="terms" required className="mt-0.5 size-5 shrink-0 accent-ink" />
             <span>
               J’accepte les{' '}
               <Link href="/conditions" target="_blank" className="font-semibold underline">
@@ -154,7 +154,7 @@ export function ReservationForm({
           </label>
           <div className="mt-5 space-y-3">
             <PendingProvider pending={pending}>
-              <SubmitButton className="btn btn-primary btn-lg w-full">Envoyer ma demande de réservation</SubmitButton>
+              <SubmitButton className="btn btn-primary btn-lg w-full whitespace-normal">Envoyer ma demande de réservation</SubmitButton>
             </PendingProvider>
             <FormMessage state={state} />
           </div>

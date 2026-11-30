@@ -46,8 +46,8 @@ export default async function PlanningPage({ searchParams }: { searchParams: Pro
 
       <Panel>
         <div className="overflow-x-auto">
-          <div className="min-w-[56rem]">
-            <div className="ml-44 grid grid-cols-14 border-b border-line text-center text-[11px] font-semibold text-muted uppercase">
+          <div className="min-w-[52rem]">
+            <div className="ml-28 grid grid-cols-14 sm:ml-44 border-b border-line text-center text-[11px] font-semibold text-muted uppercase">
               {days.map((d) => (
                 <div key={d} className={`py-2 ${d === parisDayStart(now) ? 'bg-lime text-ink' : ''}`}>
                   {dayFmt.format(new Date(d))}
@@ -59,7 +59,7 @@ export default async function PlanningPage({ searchParams }: { searchParams: Pro
               const blocks = db.blocks.filter((b) => b.vehicleId === v.id && b.startUtc < to && b.endUtc > from);
               return (
                 <div key={v.id} className="flex items-center border-b border-line/70">
-                  <div className="w-44 shrink-0 py-3 pr-3 text-sm">
+                  <div className="sticky left-0 z-10 w-28 shrink-0 self-stretch border-r border-line bg-white py-3 pr-2 text-xs leading-snug sm:w-44 sm:pr-3 sm:text-sm">
                     <span className="font-mono text-xs font-bold">{v.id}</span> <span className="font-semibold">{v.name}</span>
                     {v.status !== 'publie' && <span className="block text-xs text-muted">Brouillon</span>}
                   </div>
@@ -102,7 +102,7 @@ export default async function PlanningPage({ searchParams }: { searchParams: Pro
         </p>
       </Panel>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+      <div className="mt-5 grid gap-4 sm:mt-6 sm:gap-6 lg:grid-cols-2">
         <Panel title="Bloquer un véhicule">
           <ActionForm action={addBlockAction} className="grid gap-3 sm:grid-cols-2" resetOnSuccess>
             <div className="sm:col-span-2">

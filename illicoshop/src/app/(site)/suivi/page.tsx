@@ -36,7 +36,7 @@ export default async function SuiviPage({ searchParams }: { searchParams: Promis
 
   if (!res) {
     return (
-      <div className="container-page max-w-xl pt-14">
+      <div className="container-page max-w-xl pt-8 sm:pt-14">
         <h1 className="text-3xl font-extrabold">Suivre ma réservation</h1>
         <p className="mt-3 text-muted">Collez ici le code de suivi figurant dans le lien reçu lors de votre réservation. Pour protéger votre dossier, un simple numéro de réservation ne suffit pas.</p>
         {sp.token && (
@@ -94,7 +94,7 @@ export default async function SuiviPage({ searchParams }: { searchParams: Promis
   const history = db.payments.filter((p) => p.reservationId === res.id && p.status === 'succeeded').sort((a, b) => a.createdAt - b.createdAt);
 
   return (
-    <div className="container-page max-w-4xl pt-10">
+    <div className="container-page max-w-4xl pt-5 sm:pt-10">
       {sp.nouveau && (
         <div className="mb-6 rounded-2xl bg-lime p-5">
           <p className="flex items-center gap-2 font-bold">
@@ -113,10 +113,10 @@ export default async function SuiviPage({ searchParams }: { searchParams: Promis
       )}
 
       <header className="on-dark overflow-hidden rounded-3xl bg-ink text-white">
-        <div className="flex flex-wrap items-start justify-between gap-4 p-6 sm:p-8">
+        <div className="flex flex-wrap items-start justify-between gap-3 p-5 sm:gap-4 sm:p-8">
           <div>
             <p className="text-xs font-bold tracking-[0.18em] text-white/50 uppercase">Numéro de réservation</p>
-            <p className="mt-1 font-display text-4xl font-extrabold tracking-tight text-lime sm:text-5xl">{res.number}</p>
+            <p className="mt-1 font-display text-[2rem] leading-tight font-extrabold tracking-tight text-lime sm:text-5xl">{res.number}</p>
             <h1 className="mt-3 font-sans text-lg font-semibold tracking-normal">
               {res.vehicleName} · du {fmtShortDate(res.startUtc)} au {fmtShortDate(res.endUtc)}
             </h1>
@@ -153,7 +153,7 @@ export default async function SuiviPage({ searchParams }: { searchParams: Promis
       </div>
 
       <div className="mt-6 grid gap-6 md:grid-cols-2">
-        <section className="card p-6">
+        <section className="card p-5 sm:p-6">
           <h2 className="text-lg font-bold">Votre location</h2>
           <dl className="mt-4 space-y-3 text-sm">
             <div>
@@ -177,7 +177,7 @@ export default async function SuiviPage({ searchParams }: { searchParams: Promis
           </dl>
         </section>
 
-        <section className="card p-6">
+        <section className="card p-5 sm:p-6">
           <h2 className="text-lg font-bold">Prix</h2>
           <dl className="mt-4 space-y-2.5 text-sm">
             <div className="flex justify-between">
@@ -225,7 +225,7 @@ export default async function SuiviPage({ searchParams }: { searchParams: Promis
           )}
         </section>
 
-        <section className="card p-6 md:col-span-2">
+        <section className="card p-5 sm:p-6 md:col-span-2">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-lg font-bold">Caution</h2>
             <Badge tone={DEPOSIT_TONE[view]}>{DEPOSIT_LABEL[view]}</Badge>
@@ -252,7 +252,7 @@ export default async function SuiviPage({ searchParams }: { searchParams: Promis
         </section>
 
         {history.length > 0 && (
-          <section className="card p-6 md:col-span-2">
+          <section className="card p-5 sm:p-6 md:col-span-2">
             <h2 className="text-lg font-bold">Historique des paiements</h2>
             <ul className="mt-4 divide-y divide-line text-sm">
               {history.map((p) => (

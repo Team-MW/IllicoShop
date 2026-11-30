@@ -73,9 +73,9 @@ export default async function ReservationDetailPage({ params }: { params: Promis
         </div>
       ))}
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-4 sm:gap-6 lg:grid-cols-2">
         <Panel title="Client et dossier">
-          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm [&>dd]:min-w-0 [&>dd]:break-words">
             <dt className="text-muted">Nom</dt>
             <dd className="font-semibold">{res.customer.name}</dd>
             <dt className="text-muted">E-mail</dt>
@@ -115,7 +115,7 @@ export default async function ReservationDetailPage({ params }: { params: Promis
           </div>
           <div className="mt-4">
             <span className="label">Lien de suivi du client (secret : à transmettre uniquement au client)</span>
-            <input readOnly value={trackUrl} className="input font-mono text-xs" aria-label="Lien de suivi" />
+            <input readOnly value={trackUrl} className="input font-mono lg:text-xs" aria-label="Lien de suivi" />
           </div>
           {allowedTransitions(res.status).length > 0 && (
             <div className="mt-5 border-t border-line pt-4">

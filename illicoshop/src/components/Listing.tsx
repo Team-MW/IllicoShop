@@ -15,12 +15,14 @@ export async function Listing({
   title,
   categories,
   emptyText,
+  intro,
 }: {
   sp: Record<string, string | string[] | undefined>;
   path: string;
   title: string;
   categories: VehicleCategory[];
   emptyText: string;
+  intro?: React.ReactNode;
 }) {
   const db = (await getStore().read());
   const period = readPeriod(sp);
@@ -35,7 +37,7 @@ export async function Listing({
 
   return (
     <>
-      <section className="on-dark bg-ink pt-10 pb-24 text-white">
+      <section className="on-dark bg-ink pt-7 pb-20 text-white sm:pt-10 sm:pb-24">
         <div className="container-page">
           <h1 className="text-3xl font-extrabold sm:text-4xl">{title}</h1>
           {!period.error && (
@@ -56,7 +58,7 @@ export async function Listing({
           </p>
         )}
         {categories.length > 1 && (
-          <nav className="mt-8 flex flex-wrap gap-2" aria-label="Filtrer par catégorie">
+          <nav className="-mx-4 mt-6 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:mt-8 sm:flex-wrap sm:px-0" aria-label="Filtrer par catégorie">
             {filters.map(([id, label]) => (
               <Link key={id} href={`${path}?${q}${id ? `&cat=${id}` : ''}`} aria-current={(cat ?? '') === id ? 'true' : undefined} className={`btn btn-sm ${(cat ?? '') === id ? 'btn-dark' : 'btn-outline'}`}>
                 {label}
@@ -65,7 +67,7 @@ export async function Listing({
           </nav>
         )}
         {vehicles.length ? (
-          <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="mt-6 grid gap-5 sm:mt-8 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
             {vehicles.map(({ v, available, quote }) => (
               <VehicleCard key={v.id} vehicle={v} available={available} quote={quote} href={`/vehicule/${v.id}?${q}`} />
             ))}
@@ -78,6 +80,7 @@ export async function Listing({
             </Link>
           </div>
         )}
+        {intro && <div className="prose-page mt-12 max-w-3xl">{intro}</div>}
       </div>
     </>
   );

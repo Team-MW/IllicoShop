@@ -28,8 +28,8 @@ export default async function ReservationsPage({ searchParams }: { searchParams:
         </Link>
       </PageHeader>
       <Panel>
-        <form method="get" className="mb-5 flex flex-wrap items-end gap-3">
-          <div className="min-w-48 flex-1">
+        <form method="get" className="mb-5 grid grid-cols-[1fr_auto] items-end gap-3 sm:flex sm:flex-wrap">
+          <div className="col-span-2 sm:min-w-48 sm:flex-1">
             <label className="label" htmlFor="q">
               Recherche
             </label>
@@ -51,7 +51,32 @@ export default async function ReservationsPage({ searchParams }: { searchParams:
           <button className="btn btn-dark">Filtrer</button>
         </form>
         {rows.length ? (
-          <div className="overflow-x-auto">
+          <>
+          <ul className="space-y-3 sm:hidden">
+            {rows.map((r) => {
+              const t = computeTotals(r, db.payments);
+              return (
+                <li key={r.id}>
+                  <Link href={`/admin/reservations/${r.id}`} className="block rounded-xl border border-line p-4 active:bg-paper">
+                    <span className="flex items-start justify-between gap-3">
+                      <span className="font-display text-lg leading-tight font-extrabold">{r.number}</span>
+                      <Badge tone={STATUS_TONE[r.status]}>{STATUS_LABEL[r.status]}</Badge>
+                    </span>
+                    <span className="mt-1.5 block text-sm font-semibold">{r.customer.name}</span>
+                    <span className="block text-sm text-muted">{r.vehicleName}</span>
+                    <span className="mt-2 block text-xs text-muted">
+                      {fmtShortDateTime(r.startUtc)} → {fmtShortDateTime(r.endUtc)}
+                    </span>
+                    <span className="mt-2 flex items-center justify-between border-t border-line pt-2 text-sm">
+                      <span className="font-semibold">{euro(t.totalCents)}</span>
+                      <span className={t.dueCents > 0 ? 'font-semibold text-red-700' : 'text-muted'}>{t.dueCents > 0 ? `Reste ${euro(t.dueCents)}` : 'Soldé'}</span>
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="hidden overflow-x-auto sm:block">
             <table className="table-admin">
               <thead>
                 <tr>
@@ -95,6 +120,7 @@ export default async function ReservationsPage({ searchParams }: { searchParams:
               </tbody>
             </table>
           </div>
+          </>
         ) : (
           <Empty>Aucune réservation ne correspond.</Empty>
         )}

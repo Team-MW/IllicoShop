@@ -50,11 +50,11 @@ export default async function DashboardPage() {
           Nouvelle réservation
         </Link>
       </PageHeader>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <Stat label="À valider" value={pending.length} href="/admin/reservations?statut=attente_validation" />
         <Stat label="Locations en cours" value={db.reservations.filter((r) => r.status === 'en_cours').length} href="/admin/reservations?statut=en_cours" />
         <Stat label="Véhicules publiés" value={`${db.vehicles.filter((v) => v.status === 'publie').length} / ${db.vehicles.length}`} href="/admin/vehicules" />
-        <Stat label="Paiement en ligne" value={<span className="text-xl">{provider === 'stripe' ? 'Stripe' : 'Simulation'}</span>} href="/admin/finance" />
+        <Stat label="Paiement en ligne" value={<span className="text-lg sm:text-xl">{provider === 'stripe' ? 'Stripe' : 'Simulation'}</span>} href="/admin/finance" />
       </div>
 
       {(alerts.length > 0 || expiredDeposits.length > 0 || toReconcile > 0 || late.length > 0) && (
@@ -92,7 +92,7 @@ export default async function DashboardPage() {
         </Panel>
       )}
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+      <div className="mt-5 grid gap-4 sm:mt-6 sm:gap-6 lg:grid-cols-2">
         <Panel title="Départs du jour">
           <ResList items={departures} when="startUtc" />
         </Panel>

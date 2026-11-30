@@ -11,10 +11,15 @@ export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   metadataBase: new URL(getConfig().publicUrl),
-  title: { default: 'IllicoShop — Location d’utilitaires à Colomiers (Toulouse)', template: '%s · IllicoShop' },
-  description: 'Location de fourgons, camions avec hayon et remorques à Colomiers, près de Toulouse. Réservation en ligne, prix total affiché avant de réserver.',
+  title: { default: 'Location d’utilitaires à Colomiers, près de Toulouse | IllicoShop', template: '%s | IllicoShop' },
+  description: 'Location de fourgons, de camions avec hayon et de camions porteurs à Colomiers, près de Toulouse. Réservation en ligne, prix total affiché avant de réserver.',
+  keywords: ['location utilitaire Colomiers', 'location fourgon Toulouse', 'location camion Colomiers', 'location camion hayon', 'location utilitaire déménagement', 'location camion Toulouse'],
+  category: 'Location de véhicules utilitaires',
+  formatDetection: { telephone: true, address: true },
   applicationName: 'IllicoShop',
   openGraph: { type: 'website', locale: 'fr_FR', siteName: 'IllicoShop' },
+  twitter: { card: 'summary_large_image' },
+  robots: { index: true, follow: true, googleBot: { index: true, follow: true, 'max-image-preview': 'large', 'max-snippet': -1 } },
 };
 
 export const viewport: Viewport = { themeColor: '#0c1222' };

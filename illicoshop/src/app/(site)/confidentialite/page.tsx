@@ -1,9 +1,11 @@
 import type { Metadata } from 'next';
+import { pageMeta } from '@/lib/seo';
 import { OrConfirm } from '@/components/Badge';
 import { LegalPage } from '@/components/LegalPage';
 import { getStore } from '@/lib/db';
 
-export const metadata: Metadata = { title: 'Politique de confidentialité' };
+// Modèle non encore validé : la page reste consultable, mais n'est pas proposée aux moteurs de recherche.
+export const metadata: Metadata = pageMeta({ title: 'Politique de confidentialité', description: 'Politique de confidentialité du site IllicoShop, location de véhicules utilitaires à Colomiers.', path: '/confidentialite', index: false });
 
 export default async function PrivacyPage() {
   const a = (await getStore().read()).settings.agency;

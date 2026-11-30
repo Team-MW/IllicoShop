@@ -1,10 +1,15 @@
 import type { Metadata } from 'next';
+import { pageMeta } from '@/lib/seo';
 import Link from 'next/link';
 import { OrConfirm } from '@/components/Badge';
 import { Icon, type IconName } from '@/components/Icon';
 import { getStore } from '@/lib/db';
 
-export const metadata: Metadata = { title: 'L’agence de Colomiers', description: 'Adresse et informations pratiques de l’agence IllicoShop, 3 rue Émile Baudot à Colomiers.' };
+export const metadata: Metadata = pageMeta({
+  title: 'Agence de location d’utilitaires à Colomiers',
+  description: 'Adresse, contact et informations pratiques de l’agence IllicoShop, 3 rue Émile Baudot à Colomiers (31770), dans l’ouest de Toulouse.',
+  path: '/agence',
+});
 
 export default async function AgencyPage() {
   const a = (await getStore().read()).settings.agency;
@@ -17,9 +22,9 @@ export default async function AgencyPage() {
     { icon: 'clock', label: 'Horaires', value: <OrConfirm value={a.hours} /> },
   ];
   return (
-    <div className="container-page max-w-4xl pt-12">
+    <div className="container-page max-w-4xl pt-8 sm:pt-12">
       <p className="eyebrow">L’agence</p>
-      <h1 className="mt-2 text-4xl font-extrabold">{a.name}, à Colomiers</h1>
+      <h1 className="mt-2 text-3xl font-extrabold sm:text-4xl">{a.name}, à Colomiers</h1>
       <p className="mt-3 max-w-2xl text-muted">Le retrait et le retour des véhicules se font à l’agence, dans le secteur de Toulouse.</p>
       <div className="mt-8 grid gap-6 md:grid-cols-2">
         <dl className="card divide-y divide-line">
@@ -35,7 +40,7 @@ export default async function AgencyPage() {
             </div>
           ))}
         </dl>
-        <div className="on-dark flex flex-col justify-between gap-8 rounded-2xl bg-ink p-8 text-white">
+        <div className="on-dark flex flex-col justify-between gap-8 rounded-2xl bg-ink p-6 text-white sm:p-8">
           <div>
             <Icon name="pin" className="size-8 text-lime" />
             <p className="mt-4 font-display text-2xl leading-snug font-extrabold">

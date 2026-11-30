@@ -22,9 +22,9 @@ export default async function ReservationPage({ params, searchParams }: { params
   const options = db.options.filter((o) => o.active && o.priceCents !== null).map((o) => ({ id: o.id, label: o.label, mode: o.mode, priceCents: o.priceCents! }));
 
   return (
-    <div className="container-page pt-8">
-      <nav className="mb-6 text-sm text-muted" aria-label="Fil d’Ariane">
-        <Link href={`/vehicule/${v.id}?${periodQuery(period)}`} className="hover:text-ink hover:underline">
+    <div className="container-page pt-4 sm:pt-8">
+      <nav className="mb-2 text-sm text-muted sm:mb-6" aria-label="Fil d’Ariane">
+        <Link href={`/vehicule/${v.id}?${periodQuery(period)}`} className="tap hover:text-ink hover:underline">
           ← {v.name}
         </Link>
       </nav>

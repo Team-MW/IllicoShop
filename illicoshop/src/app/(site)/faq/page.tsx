@@ -1,7 +1,12 @@
 import type { Metadata } from 'next';
+import { pageMeta } from '@/lib/seo';
 import Link from 'next/link';
 
-export const metadata: Metadata = { title: 'Questions fréquentes', description: 'Réservation, paiement, caution, annulation : les réponses aux questions les plus courantes.' };
+export const metadata: Metadata = pageMeta({
+  title: 'Questions fréquentes sur la location d’utilitaire',
+  description: 'Réservation, prix, paiement, caution, documents, annulation : les réponses aux questions les plus courantes sur la location d’un utilitaire chez IllicoShop.',
+  path: '/faq',
+});
 
 const FAQ: [string, string][] = [
   ['Comment réserver un utilitaire ?', 'Choisissez vos dates, sélectionnez un véhicule disponible, puis indiquez vos coordonnées. Votre demande est transmise à l’agence, qui la valide. Vous recevez un lien de suivi personnel dès l’envoi.'],
@@ -13,6 +18,10 @@ const FAQ: [string, string][] = [
   ['Quel est le montant de la caution ?', 'Il est indiqué sur la fiche du véhicule. S’il est affiché « à confirmer », l’agence vous le précise avant le départ.'],
   ['Quels documents présenter au départ ?', 'Votre permis de conduire original en cours de validité, une pièce d’identité et la carte bancaire utilisée pour la caution.'],
   ['J’ai perdu mon lien de suivi, que faire ?', 'Contactez l’agence : pour protéger votre dossier, il n’est pas possible de le retrouver avec un simple numéro de réservation.'],
+  ['Quel permis faut-il pour louer un utilitaire ?', 'Le permis B suffit pour les véhicules dont le poids total autorisé en charge ne dépasse pas 3,5 tonnes, ce qui couvre les fourgons et les camions caisse courants. Les camions porteurs demandent un permis C1 ou C. Le permis requis est indiqué sur chaque fiche.'],
+  ['Quel utilitaire choisir pour un déménagement ?', 'À titre indicatif : un fourgon pour un studio ou un deux-pièces, un camion caisse avec hayon pour un logement plus grand ou des objets lourds. Notre guide « Quel utilitaire choisir ? » donne des repères de volume.'],
+  ['Où se trouve l’agence ?', 'Au 3 rue Émile Baudot, 31770 Colomiers, dans l’ouest de l’agglomération toulousaine. Le retrait et le retour des véhicules se font à cette adresse.'],
+  ['Que signifie « tarif sur demande » ?', 'Certains véhicules ne sont pas encore réservables en ligne. Contactez l’agence : elle vous indique leur tarif et leur disponibilité sur vos dates.'],
   ['Puis-je louer avec un chauffeur ?', 'Oui, sur demande. Remplissez le formulaire « Avec chauffeur » : l’agence vous répond avec une proposition adaptée.'],
 ];
 
@@ -23,20 +32,20 @@ export default function FaqPage() {
     mainEntity: FAQ.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })),
   };
   return (
-    <div className="container-page max-w-3xl pt-12">
+    <div className="container-page max-w-3xl pt-8 sm:pt-12">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }} />
       <p className="eyebrow">Aide</p>
-      <h1 className="mt-2 text-4xl font-extrabold">Questions fréquentes</h1>
+      <h1 className="mt-2 text-3xl font-extrabold sm:text-4xl">Questions fréquentes</h1>
       <div className="mt-8 space-y-3">
         {FAQ.map(([q, a]) => (
-          <details key={q} className="card group px-6 py-4 open:pb-5">
-            <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-bold [&::-webkit-details-marker]:hidden">
+          <details key={q} className="card group overflow-hidden">
+            <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 font-bold sm:px-6 [&::-webkit-details-marker]:hidden">
               {q}
               <span className="text-2xl leading-none font-normal text-muted transition group-open:rotate-45" aria-hidden="true">
                 +
               </span>
             </summary>
-            <p className="mt-3 text-sm leading-relaxed text-ink/80">{a}</p>
+            <p className="px-5 pb-5 text-sm leading-relaxed text-ink/80 sm:px-6">{a}</p>
           </details>
         ))}
       </div>

@@ -44,9 +44,9 @@ export default async function PaymentReturnPage({ searchParams }: { searchParams
     };
 
   return (
-    <div className="container-page max-w-xl pt-16">
+    <div className="container-page max-w-xl pt-8 sm:pt-16">
       {rec?.status === 'pending' && <AutoRefresh />}
-      <div className={`card p-8 text-center ${view.tone}`} role="status" aria-live="polite">
+      <div className={`card p-6 text-center sm:p-8 ${view.tone}`} role="status" aria-live="polite">
         <span className="mx-auto flex size-14 items-center justify-center rounded-full bg-ink text-lime">
           <Icon name={view.icon} className="size-7" />
         </span>

@@ -37,7 +37,7 @@ export default async function FinancePage() {
         </ActionForm>
       </PageHeader>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <Stat label="Encaissé (brut)" value={euro(gross)} />
         <Stat label="Remboursé" value={euro(refunded)} />
         <Stat label="Cautions bloquées" value={euro(held)} />
@@ -45,7 +45,7 @@ export default async function FinancePage() {
       </div>
       <p className="mt-2 text-xs text-muted">Les cautions ne sont jamais comptées dans les encaissements de location.</p>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+      <div className="mt-5 grid gap-4 sm:mt-6 sm:gap-6 lg:grid-cols-2">
         <Panel title="Alertes à traiter">
           {alerts.length ? (
             <ul className="divide-y divide-line text-sm">

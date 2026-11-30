@@ -36,12 +36,30 @@ export default async function PanelLayout({ children }: { children: React.ReactN
   const clerk = clerkEnabled();
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[16rem_1fr]">
-      <aside className="on-dark bg-ink text-white print:hidden lg:sticky lg:top-0 lg:h-dvh lg:overflow-y-auto">
-        <div className="flex items-center justify-between p-5">
+      {/* Téléphone : en-tête compact et fixe (logo, actions, menu défilant). Ordinateur : colonne latérale. */}
+      <aside className="on-dark sticky top-0 z-30 bg-ink text-white print:hidden lg:h-dvh lg:overflow-y-auto">
+        <div className="flex items-center justify-between gap-3 px-4 pt-3 pb-2 lg:p-5">
           <Logo />
+          <div className="flex items-center gap-1 text-xs font-medium text-white/70 lg:hidden">
+            <Link href="/" className="tap hidden px-2 hover:text-lime min-[360px]:inline-flex">
+              Site
+            </Link>
+            {!clerk && (
+              <Link href="/admin/compte" className="tap px-2 hover:text-lime">
+                Compte
+              </Link>
+            )}
+            {clerk ? (
+              <ClerkSignOut className="tap cursor-pointer px-2 hover:text-lime">Déconnexion</ClerkSignOut>
+            ) : (
+              <form action={logoutAction}>
+                <button className="tap cursor-pointer px-2 hover:text-lime">Déconnexion</button>
+              </form>
+            )}
+          </div>
         </div>
         <AdminNav items={NAV.filter((n) => roleAtLeast(user.role, n.min)).map((n) => ({ href: n.href, label: n.label, count: n.badge ? counts[n.badge] : 0 }))} />
-        <div className="border-t border-ink-line p-5 text-xs text-white/60">
+        <div className="hidden border-t border-ink-line p-5 text-xs text-white/60 lg:block">
           <p className="font-semibold text-white">{user.name}</p>
           <p>
             {user.email} · {ROLE_LABEL[user.role]}
@@ -67,7 +85,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
       </aside>
       <div className="min-w-0">
         {simulated && (
-          <div className="bg-amber-300 px-4 py-2 text-center text-xs font-semibold print:hidden" role="note">
+          <div className="bg-amber-300 px-4 py-2 text-center text-[11px] leading-snug font-semibold sm:text-xs print:hidden" role="note">
             Mode {getConfig().mode === 'demo' ? 'démonstration' : ''} — paiements et cautions en ligne simulés (aucune clé Stripe configurée).
           </div>
         )}
@@ -82,7 +100,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
             Stockage temporaire : sur cet hébergement, les données (réservations, comptes, réglages) ne sont pas conservées et peuvent être réinitialisées à tout moment. À utiliser uniquement pour une démonstration.
           </div>
         )}
-        <main className="mx-auto max-w-6xl p-4 pb-20 sm:p-8 print:max-w-none print:p-0">{children}</main>
+        <main className="mx-auto max-w-6xl px-4 pt-5 pb-20 sm:p-8 print:max-w-none print:p-0">{children}</main>
       </div>
     </div>
   );

@@ -17,6 +17,8 @@
 @layer base {
   html {
     scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+    scroll-padding-top: 5rem;
   }
   body {
     @apply bg-paper text-ink antialiased;
@@ -40,6 +42,10 @@
   .container-page {
     @apply mx-auto w-full max-w-6xl px-4 sm:px-6;
   }
+  /* Lien de texte avec une zone tactile suffisante. */
+  .tap {
+    @apply inline-flex min-h-10 items-center sm:min-h-0;
+  }
   .btn {
     @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold whitespace-nowrap transition disabled:cursor-not-allowed disabled:opacity-50;
   }
@@ -55,8 +61,9 @@
   .btn-danger {
     @apply border border-red-200 bg-white text-red-700 hover:bg-red-50;
   }
+  /* Sur téléphone, les petits boutons gardent une hauteur confortable pour le doigt (40 px). */
   .btn-sm {
-    @apply px-3.5 py-1.5 text-xs;
+    @apply min-h-10 px-3.5 py-1.5 text-xs sm:min-h-0;
   }
   .btn-lg {
     @apply px-7 py-3.5 text-base;
@@ -65,10 +72,11 @@
     @apply mb-1.5 block text-xs font-semibold tracking-wide text-muted uppercase;
   }
   .input {
-    @apply block w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-sm text-ink placeholder:text-muted/60 focus:border-ink focus:outline-none;
+    /* 16 px sur téléphone : en dessous, iOS zoome sur le champ à chaque saisie. */
+    @apply block w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-base text-ink lg:text-sm placeholder:text-muted/60 focus:border-ink focus:outline-none;
   }
   .card {
-    @apply rounded-2xl border border-line bg-white shadow-card;
+    @apply min-w-0 rounded-2xl border border-line bg-white shadow-card;
   }
   .eyebrow {
     @apply text-xs font-bold tracking-[0.18em] text-muted uppercase;
@@ -115,5 +123,47 @@
   }
   .contract-sheet section {
     break-inside: avoid;
+  }
+}
+
+/* Texte éditorial des pages de contenu (guides, pages de location). */
+@layer components {
+  .prose-page h2 {
+    @apply mt-10 mb-3 text-2xl font-extrabold sm:text-[1.7rem];
+  }
+  .prose-page h3 {
+    @apply mt-6 mb-2 font-sans text-lg font-bold tracking-normal;
+  }
+  .prose-page p,
+  .prose-page li {
+    @apply leading-relaxed text-ink/80;
+  }
+  .prose-page p {
+    @apply mb-4;
+  }
+  .prose-page ul,
+  .prose-page ol {
+    @apply mb-4 space-y-1.5 pl-5;
+  }
+  .prose-page ul {
+    @apply list-disc;
+  }
+  .prose-page ol {
+    @apply list-decimal;
+  }
+  .prose-page a {
+    @apply font-semibold text-ink underline underline-offset-2;
+  }
+  .prose-page strong {
+    @apply text-ink;
+  }
+  .prose-page table {
+    @apply mb-4 w-full text-left text-sm;
+  }
+  .prose-page th {
+    @apply border-b-2 border-ink px-3 py-2 font-bold;
+  }
+  .prose-page td {
+    @apply border-b border-line px-3 py-2.5 align-top;
   }
 }

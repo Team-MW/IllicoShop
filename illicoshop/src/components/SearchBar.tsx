@@ -47,18 +47,18 @@ export function SearchBar({
   const [et, setEt] = useState(fin.slice(11, 16));
   const slots = (current: string) => (SLOTS.includes(current) ? SLOTS : [...SLOTS, current].sort());
 
-  const field = 'w-full bg-transparent text-sm font-semibold text-ink focus:outline-none';
+  const field = 'min-h-8 w-full min-w-0 bg-transparent text-base font-semibold text-ink focus:outline-none lg:text-sm';
   const cell = 'rounded-xl border border-line bg-white px-3.5 py-2.5 focus-within:border-ink';
 
   return (
     <div className="text-ink">
       {tabs && (
-        <div className="-mx-1 mb-3 flex gap-1 overflow-x-auto px-1 sm:gap-1.5" role="tablist" aria-label="Type de location">
+        <div className="mb-3 grid grid-cols-3 gap-1 sm:flex sm:gap-1.5" role="tablist" aria-label="Type de location">
           {(
             [
               ['utilitaires', 'Utilitaires', 'truck'],
               ['remorques', 'Remorques', 'box'],
-              ['chauffeur', 'Avec chauffeur', 'users'],
+              ['chauffeur', 'Chauffeur', 'users'],
             ] as const
           ).map(([id, label, icon]) => (
             <button
@@ -67,10 +67,17 @@ export function SearchBar({
               role="tab"
               aria-selected={tab === id}
               onClick={() => setTab(id)}
-              className={`flex cursor-pointer items-center gap-2 rounded-full px-3 py-2 text-sm font-semibold whitespace-nowrap transition sm:px-4 ${tab === id ? 'bg-ink text-white' : 'text-ink/70 hover:bg-ink/5'}`}
+              className={`flex min-h-10 cursor-pointer items-center justify-center gap-1.5 rounded-full px-2 py-2 text-[13px] font-semibold whitespace-nowrap transition sm:gap-2 sm:px-4 sm:text-sm ${tab === id ? 'bg-ink text-white' : 'text-ink/70 hover:bg-ink/5'}`}
             >
-              <Icon name={icon} className="size-4" />
-              {label}
+              <Icon name={icon} className="hidden size-4 min-[360px]:block" />
+              {id === 'chauffeur' ? (
+                <>
+                  <span className="hidden sm:inline">Avec chauffeur</span>
+                  <span className="sm:hidden">{label}</span>
+                </>
+              ) : (
+                label
+              )}
             </button>
           ))}
         </div>
@@ -112,7 +119,7 @@ export function SearchBar({
               <span className="label !mb-0.5" aria-hidden="true">
                 {label}
               </span>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-x-2">
                 <input
                   type="date"
                   required
@@ -126,9 +133,9 @@ export function SearchBar({
                       if (v && ed <= v) setEd(nextDay(v));
                     } else setEd(v);
                   }}
-                  className={field}
+                  className={`${field} min-w-36 flex-1`}
                 />
-                <select aria-label={`Heure de ${label.toLowerCase()}`} value={time} onChange={(e) => (key === 'sd' ? setSt(e.target.value) : setEt(e.target.value))} className={`${field} w-auto cursor-pointer`}>
+                <select aria-label={`Heure de ${label.toLowerCase()}`} value={time} onChange={(e) => (key === 'sd' ? setSt(e.target.value) : setEt(e.target.value))} className={`${field} w-auto flex-1 cursor-pointer min-[360px]:flex-none`}>
                   {slots(time).map((s) => (
                     <option key={s} value={s}>
                       {s.replace(':', ' h ')}

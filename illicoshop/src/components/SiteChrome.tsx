@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { Icon } from './Icon';
 import { OrConfirm } from './Badge';
+import { GUIDE_PAGES, RENTAL_PAGES } from '@/content/links';
 import type { Settings } from '@/lib/types';
 
 const NAV = [
@@ -8,7 +9,8 @@ const NAV = [
   { href: '/remorques', label: 'Remorques' },
   { href: '/avec-chauffeur', label: 'Avec chauffeur' },
   { href: '/agence', label: 'L’agence' },
-  { href: '/faq', label: 'Questions fréquentes' },
+  { href: '/guide', label: 'Guides' },
+  { href: '/faq', label: 'FAQ' },
 ];
 
 export function Logo({ className = '' }: { className?: string }) {
@@ -40,14 +42,14 @@ export function Header() {
           <Link href="/suivi" className="btn btn-sm hidden border border-white/25 text-white hover:border-lime hover:text-lime sm:inline-flex">
             Suivre ma réservation
           </Link>
-          <details className="group relative lg:hidden">
-            <summary className="flex size-10 cursor-pointer list-none items-center justify-center rounded-full border border-white/25 [&::-webkit-details-marker]:hidden" aria-label="Menu">
+          <details className="group lg:hidden">
+            <summary className="flex size-11 cursor-pointer list-none items-center justify-center rounded-full border border-white/25 [&::-webkit-details-marker]:hidden" aria-label="Menu">
               <Icon name="menu" className="size-5 group-open:hidden" />
               <Icon name="x" className="hidden size-5 group-open:block" />
             </summary>
-            <nav className="absolute right-0 mt-3 flex w-64 flex-col rounded-2xl border border-ink-line bg-ink p-2 shadow-2xl" aria-label="Navigation mobile">
+            <nav className="absolute inset-x-0 top-16 flex flex-col border-b border-ink-line bg-ink px-2 pt-1 pb-3 shadow-2xl" aria-label="Navigation mobile">
               {[...NAV, { href: '/suivi', label: 'Suivre ma réservation' }].map((n) => (
-                <Link key={n.href} href={n.href} className="rounded-xl px-4 py-3 text-sm font-medium hover:bg-white/10">
+                <Link key={n.href} href={n.href} className="rounded-xl px-4 py-3.5 text-base font-medium hover:bg-white/10">
                   {n.label}
                 </Link>
               ))}
@@ -62,24 +64,34 @@ export function Header() {
 export function Footer({ settings }: { settings: Settings }) {
   const a = settings.agency;
   return (
-    <footer className="on-dark mt-24 bg-ink text-white">
-      <div className="container-page grid gap-10 py-14 sm:grid-cols-2 lg:grid-cols-4">
+    <footer className="on-dark mt-16 bg-ink text-white sm:mt-24">
+      <div className="container-page grid gap-8 py-10 sm:grid-cols-2 sm:gap-10 sm:py-14 lg:grid-cols-4">
         <div className="space-y-4">
           <Logo />
           <p className="max-w-xs text-sm leading-relaxed text-white/60">Location de véhicules utilitaires à Colomiers, aux portes de Toulouse.</p>
         </div>
         <div>
           <h2 className="mb-4 font-sans text-xs font-bold tracking-[0.18em] text-white/50 uppercase">Louer</h2>
-          <ul className="space-y-2.5 text-sm text-white/80">
-            {NAV.slice(0, 3).map((n) => (
+          <ul className="space-y-1 text-sm text-white/80 sm:space-y-2.5">
+            <li>
+              <Link href="/catalogue" className="tap hover:text-lime">
+                Tous les utilitaires
+              </Link>
+            </li>
+            {RENTAL_PAGES.map((n) => (
               <li key={n.href}>
-                <Link href={n.href} className="hover:text-lime">
-                  {n.label}
+                <Link href={n.href} className="tap hover:text-lime">
+                  {n.short}
                 </Link>
               </li>
             ))}
             <li>
-              <Link href="/suivi" className="hover:text-lime">
+              <Link href="/avec-chauffeur" className="tap hover:text-lime">
+                Avec chauffeur
+              </Link>
+            </li>
+            <li>
+              <Link href="/suivi" className="tap hover:text-lime">
                 Suivre ma réservation
               </Link>
             </li>
@@ -87,7 +99,7 @@ export function Footer({ settings }: { settings: Settings }) {
         </div>
         <div>
           <h2 className="mb-4 font-sans text-xs font-bold tracking-[0.18em] text-white/50 uppercase">L’agence</h2>
-          <ul className="space-y-2.5 text-sm text-white/80">
+          <ul className="space-y-1 text-sm text-white/80 sm:space-y-2.5">
             <li>
               {a.address}
               <br />
@@ -105,16 +117,17 @@ export function Footer({ settings }: { settings: Settings }) {
           </ul>
         </div>
         <div>
-          <h2 className="mb-4 font-sans text-xs font-bold tracking-[0.18em] text-white/50 uppercase">Informations</h2>
-          <ul className="space-y-2.5 text-sm text-white/80">
+          <h2 className="mb-4 font-sans text-xs font-bold tracking-[0.18em] text-white/50 uppercase">Guides et informations</h2>
+          <ul className="space-y-1 text-sm text-white/80 sm:space-y-2.5">
             {[
+              ...GUIDE_PAGES.map((g) => [g.href, g.label] as const),
               ['/faq', 'Questions fréquentes'],
               ['/conditions', 'Conditions de location'],
               ['/confidentialite', 'Confidentialité'],
               ['/mentions-legales', 'Mentions légales'],
             ].map(([href, label]) => (
               <li key={href}>
-                <Link href={href} className="hover:text-lime">
+                <Link href={href} className="tap hover:text-lime">
                   {label}
                 </Link>
               </li>
@@ -127,7 +140,7 @@ export function Footer({ settings }: { settings: Settings }) {
           <p>
             © {new Date().getFullYear()} {a.name}. Photos d’illustration non contractuelles, sous licence libre (crédits sur chaque fiche).
           </p>
-          <Link href="/admin" className="hover:text-lime">
+          <Link href="/admin" className="tap hover:text-lime">
             Espace agence
           </Link>
         </div>

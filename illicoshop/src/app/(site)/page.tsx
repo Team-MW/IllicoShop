@@ -1,4 +1,8 @@
 import Link from 'next/link';
+import { JsonLd } from '@/components/Seo';
+import { GUIDE_PAGES, RENTAL_PAGES } from '@/content/links';
+import { getConfig } from '@/lib/config';
+import { pageMeta } from '@/lib/seo';
 import { Icon, type IconName } from '@/components/Icon';
 import { SearchBar } from '@/components/SearchBar';
 import { VehicleCard } from '@/components/VehicleCard';
@@ -19,6 +23,13 @@ const PROMISES: { icon: IconName; title: string; text: string }[] = [
   { icon: 'clock', title: 'Un suivi clair', text: 'Statut de la réservation, paiements, caution : tout est visible à tout moment depuis votre lien de suivi.' },
 ];
 
+export const metadata = pageMeta({
+  title: 'Location d’utilitaires à Colomiers, près de Toulouse | IllicoShop',
+  description: 'Louez un fourgon, un camion avec hayon ou un camion porteur à Colomiers, aux portes de Toulouse. Disponibilités et prix total en ligne, réservation en quelques minutes.',
+  path: '/',
+  image: '/vehicles/renault-master-1.jpg',
+});
+
 export default async function HomePage() {
   const db = (await getStore().read());
   const now = Date.now();
@@ -26,31 +37,42 @@ export default async function HomePage() {
   const period = readPeriod({}, now);
   const vehicles = db.vehicles.filter((v) => v.status === 'publie');
   const a = db.settings.agency;
-  const jsonLd = {
-    '@context': 'https://schema.org',
-    '@type': 'AutoRental',
-    name: a.name,
-    address: { '@type': 'PostalAddress', streetAddress: a.address, postalCode: a.zip, addressLocality: a.city, addressCountry: 'FR' },
-    ...(a.phone ? { telephone: a.phone } : {}),
-    ...(a.email ? { email: a.email } : {}),
-  };
+  const base = getConfig().publicUrl;
+  const jsonLd = [
+    {
+      '@context': 'https://schema.org',
+      '@type': 'AutoRental',
+      '@id': `${base}/#agence`,
+      name: a.name,
+      url: base,
+      description: 'Location de véhicules utilitaires à Colomiers, près de Toulouse : fourgons, camions avec hayon, camions porteurs.',
+      image: `${base}/vehicles/renault-master-1.jpg`,
+      address: { '@type': 'PostalAddress', streetAddress: a.address, postalCode: a.zip, addressLocality: a.city, addressRegion: 'Occitanie', addressCountry: 'FR' },
+      areaServed: ['Colomiers', 'Toulouse', 'Blagnac', 'Tournefeuille', 'Cornebarrieu', 'Pibrac', 'Plaisance-du-Touch'].map((name) => ({ '@type': 'City', name })),
+      ...(a.phone ? { telephone: a.phone } : {}),
+      ...(a.email ? { email: a.email } : {}),
+      ...(a.hours ? { openingHours: a.hours } : {}),
+      makesOffer: vehicles.map((v) => ({ '@type': 'Offer', itemOffered: { '@type': 'Product', name: `Location ${v.name}`, url: `${base}/vehicule/${v.id}` } })),
+    },
+    { '@context': 'https://schema.org', '@type': 'WebSite', '@id': `${base}/#site`, name: a.name, url: base, inLanguage: 'fr-FR', publisher: { '@id': `${base}/#agence` } },
+  ];
 
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }} />
+      <JsonLd data={jsonLd} />
 
       <section className="on-dark relative overflow-hidden bg-ink text-white">
         <div className="pointer-events-none absolute -top-40 -right-40 size-[36rem] rounded-full bg-lime/10 blur-3xl" aria-hidden="true" />
-        <div className="container-page relative pt-14 pb-32 sm:pt-20 sm:pb-36">
+        <div className="container-page relative pt-10 pb-28 sm:pt-20 sm:pb-36">
           <p className="mb-5 inline-flex items-center gap-2 rounded-full border border-white/15 px-3.5 py-1.5 text-xs font-semibold text-white/80">
             <Icon name="pin" className="size-3.5 text-lime" />
             {a.city} · secteur Toulouse
           </p>
-          <h1 className="max-w-3xl text-4xl leading-[1.05] font-extrabold sm:text-6xl">
-            L’utilitaire qu’il vous faut, <span className="text-lime">illico.</span>
+          <h1 className="max-w-3xl text-[2.35rem] leading-[1.05] font-extrabold sm:text-6xl">
+            Location d’utilitaires à Colomiers, <span className="text-lime">illico.</span>
           </h1>
-          <p className="mt-5 max-w-xl text-lg leading-relaxed text-white/70">
-            Fourgons et camions à louer à Colomiers. Choisissez vos dates, voyez le prix total, réservez en quelques minutes.
+          <p className="mt-4 max-w-xl text-base leading-relaxed text-white/70 sm:mt-5 sm:text-lg">
+            Fourgons, camions avec hayon et camions porteurs à louer aux portes de Toulouse. Choisissez vos dates, voyez le prix total, réservez en quelques minutes.
           </p>
         </div>
       </section>
@@ -62,7 +84,7 @@ export default async function HomePage() {
         </div>
       </section>
 
-      <section className="container-page mt-20">
+      <section className="container-page mt-14 sm:mt-20">
         <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="eyebrow">Nos véhicules</p>
@@ -83,7 +105,7 @@ export default async function HomePage() {
         )}
       </section>
 
-      <section className="container-page mt-24">
+      <section className="container-page mt-16 sm:mt-24">
         <p className="eyebrow">Comment ça marche</p>
         <h2 className="mt-2 text-3xl font-extrabold sm:text-4xl">Trois étapes, pas une de plus</h2>
         <ol className="mt-10 grid gap-6 md:grid-cols-3">
@@ -100,11 +122,11 @@ export default async function HomePage() {
         </ol>
       </section>
 
-      <section className="on-dark mt-24 bg-ink py-20 text-white">
+      <section className="on-dark mt-16 bg-ink py-14 text-white sm:mt-24 sm:py-20">
         <div className="container-page">
           <p className="text-xs font-bold tracking-[0.18em] text-lime uppercase">Nos engagements</p>
           <h2 className="mt-2 max-w-2xl text-3xl font-extrabold sm:text-4xl">Une location sans mauvaise surprise</h2>
-          <div className="mt-12 grid gap-x-10 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-10 grid gap-x-10 gap-y-8 sm:mt-12 sm:grid-cols-2 sm:gap-y-10 lg:grid-cols-4">
             {PROMISES.map((p) => (
               <div key={p.title}>
                 <Icon name={p.icon} className="size-7 text-lime" />
@@ -116,8 +138,61 @@ export default async function HomePage() {
         </div>
       </section>
 
-      <section className="container-page mt-24 grid gap-6 lg:grid-cols-2">
-        <div className="card flex flex-col items-start gap-4 p-8">
+      <section className="container-page mt-16 sm:mt-24" aria-labelledby="locations-titre">
+        <p className="eyebrow">Nos locations</p>
+        <h2 id="locations-titre" className="mt-2 max-w-3xl text-3xl font-extrabold sm:text-4xl">
+          Un utilitaire pour chaque besoin, à Colomiers
+        </h2>
+        <div className="mt-5 grid gap-8 lg:grid-cols-[1.3fr_1fr]">
+          <div className="prose-page max-w-none">
+            <p>
+              IllicoShop loue des véhicules utilitaires à Colomiers, dans l’ouest de l’agglomération toulousaine. Que vous prépariez un <Link href="/location-utilitaire-demenagement">déménagement</Link>, que vous deviez transporter un
+              meuble ou livrer du matériel, vous trouvez ici le véhicule adapté : un <Link href="/location-fourgon">fourgon</Link> qui se conduit avec le permis B, un{' '}
+              <Link href="/location-camion-hayon">camion caisse avec hayon élévateur</Link> pour les charges lourdes, ou un <Link href="/location-camion">camion porteur</Link> pour les très gros volumes.
+            </p>
+            <p>
+              La réservation se fait en ligne : vous choisissez vos dates, vous voyez immédiatement les véhicules disponibles et leur <strong>prix total</strong>, puis vous recevez un numéro de réservation et un lien de suivi personnel.
+              L’agence se trouve {a.address}, à {a.city}, tout près de Toulouse, Blagnac et Tournefeuille : voir <Link href="/location-utilitaire-toulouse">la location d’utilitaire près de Toulouse</Link>.
+            </p>
+          </div>
+          <ul className="card divide-y divide-line self-start">
+            {RENTAL_PAGES.map((p) => (
+              <li key={p.href}>
+                <Link href={p.href} className="flex min-h-12 items-center justify-between gap-3 px-5 py-3 text-sm font-semibold hover:bg-paper">
+                  {p.label} <Icon name="arrow" className="size-4 text-muted" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+
+      <section className="container-page mt-16 sm:mt-24" aria-labelledby="guides-titre">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p className="eyebrow">Guides pratiques</p>
+            <h2 id="guides-titre" className="mt-2 text-3xl font-extrabold sm:text-4xl">
+              Bien louer, ça se prépare
+            </h2>
+          </div>
+          <Link href="/guide" className="btn btn-outline">
+            Tous les guides <Icon name="arrow" className="size-4" />
+          </Link>
+        </div>
+        <ul className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {GUIDE_PAGES.map((g) => (
+            <li key={g.href}>
+              <Link href={g.href} className="card flex h-full flex-col gap-2 p-5 transition hover:-translate-y-0.5 hover:shadow-xl">
+                <h3 className="font-sans text-base font-bold tracking-normal">{g.label}</h3>
+                <p className="text-sm leading-relaxed text-muted">{g.summary}</p>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="container-page mt-16 grid gap-6 sm:mt-24 lg:grid-cols-2">
+        <div className="card flex flex-col items-start gap-4 p-6 sm:p-8">
           <span className="flex size-11 items-center justify-center rounded-xl bg-ink text-lime">
             <Icon name="users" />
           </span>
@@ -127,7 +202,7 @@ export default async function HomePage() {
             Demander un devis <Icon name="arrow" className="size-4" />
           </Link>
         </div>
-        <div className="card flex flex-col items-start gap-4 p-8">
+        <div className="card flex flex-col items-start gap-4 p-6 sm:p-8">
           <span className="flex size-11 items-center justify-center rounded-xl bg-ink text-lime">
             <Icon name="pin" />
           </span>
