@@ -8,6 +8,8 @@ export interface AppConfig {
   stripeWebhookSecret: string | null;
   adminEmail: string | null;
   adminPassword: string | null;
+  /** true = stockage temporaire (hébergement sans disque persistant) : les données peuvent disparaître. */
+  ephemeralStorage: boolean;
 }
 
 export const DEMO_ADMIN = { email: 'admin@illicoshop.local', password: 'illico-demo-2026' };
@@ -16,10 +18,16 @@ export function getConfig(): AppConfig {
   const env = process.env;
   const mode = env.APP_MODE === 'production' ? 'production' : 'demo';
   const port = env.PORT || '3000';
+  // Hébergement serverless (Vercel, Lambda…) : le disque est en lecture seule, seul /tmp est inscriptible
+  // et il n'est ni durable ni partagé entre instances. Sans DATA_DIR explicite, on s'y replie pour la démo.
+  const serverless = !!(env.VERCEL || env.AWS_LAMBDA_FUNCTION_NAME);
+  const ephemeralStorage = serverless && !env.DATA_DIR;
+  const vercelUrl = env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${env.VERCEL_PROJECT_PRODUCTION_URL}` : null;
   return {
     mode,
-    publicUrl: (env.PUBLIC_URL || `http://localhost:${port}`).replace(/\/+$/, ''),
-    dataDir: env.DATA_DIR ? path.resolve(env.DATA_DIR) : path.join(process.cwd(), 'data'),
+    publicUrl: (env.PUBLIC_URL || vercelUrl || `http://localhost:${port}`).replace(/\/+$/, ''),
+    dataDir: env.DATA_DIR ? path.resolve(env.DATA_DIR) : ephemeralStorage ? '/tmp/illicoshop-data' : path.join(process.cwd(), 'data'),
+    ephemeralStorage,
     stripeSecretKey: env.STRIPE_SECRET_KEY || null,
     stripeWebhookSecret: env.STRIPE_WEBHOOK_SECRET || null,
     adminEmail: env.ADMIN_EMAIL || null,
@@ -36,6 +44,8 @@ export function configErrors(cfg: AppConfig = getConfig()): string[] {
   if (!cfg.stripeSecretKey) errors.push('STRIPE_SECRET_KEY manquant');
   if (!cfg.stripeWebhookSecret) errors.push('STRIPE_WEBHOOK_SECRET manquant');
   if (!process.env.PUBLIC_URL) errors.push('PUBLIC_URL manquant');
+  // Jamais de vrais paiements sur une base qui peut s'effacer à tout moment.
+  if (cfg.ephemeralStorage) errors.push('stockage non persistant (hébergement serverless) : une base de données durable est requise');
   return errors;
 }
 

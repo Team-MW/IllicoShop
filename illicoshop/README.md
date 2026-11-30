@@ -26,6 +26,12 @@ En mode démo, l'espace agence est sur `/admin` avec le compte `admin@illicoshop
 
 Autres variables : `PORT`, `DATA_DIR` (dossier de la base), `PUBLIC_URL` (retours de paiement). Voir `.env.example`. Les secrets restent dans l'environnement, jamais dans le dépôt.
 
+## Hébergement
+
+La base est un fichier JSON : il faut un **disque persistant** (VPS, Render avec disque, Docker avec volume…).
+
+Sur un hébergement serverless comme **Vercel**, le disque est en lecture seule : l'application se replie sur `/tmp` pour que la démonstration fonctionne, mais les données ne sont **ni durables ni partagées entre instances** (un bandeau rouge le rappelle dans l'espace agence). Le mode `production` y est refusé tant qu'une base de données durable n'est pas branchée.
+
 ## Stripe
 
 - Checkout hébergé : la carte est saisie chez Stripe. Seuls les identifiants Stripe (session, PaymentIntent, remboursement) sont conservés.

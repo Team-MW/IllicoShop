@@ -173,9 +173,15 @@ test('paiement reçu après annulation : enregistré, avec une alerte', async ()
 });
 
 test('production : démarrage refusé sans configuration, simulation impossible', () => {
-  const base = { publicUrl: 'https://x', dataDir: '/tmp', stripeSecretKey: null, stripeWebhookSecret: null, adminEmail: null, adminPassword: 'court' };
+  const base = { publicUrl: 'https://x', dataDir: '/tmp', stripeSecretKey: null, stripeWebhookSecret: null, adminEmail: null, adminPassword: 'court', ephemeralStorage: false };
   assert.equal(configErrors({ ...base, mode: 'production' }).length >= 4, true);
   assert.equal(configErrors({ ...base, mode: 'demo' }).length, 0);
   assert.throws(() => paymentProviderName({ ...base, mode: 'production' }), /interdit en production/);
   assert.equal(paymentProviderName({ ...base, mode: 'demo' }), 'simulation');
+  // Hébergement sans disque persistant : production refusée même avec toutes les clés.
+  const full = { ...base, mode: 'production' as const, stripeSecretKey: 'sk', stripeWebhookSecret: 'wh', adminEmail: 'a@b.fr', adminPassword: 'x'.repeat(12) };
+  process.env.PUBLIC_URL = 'https://x';
+  assert.equal(configErrors({ ...full, ephemeralStorage: false }).length, 0);
+  assert.match(configErrors({ ...full, ephemeralStorage: true })[0], /non persistant/);
+  delete process.env.PUBLIC_URL;
 });

@@ -69,6 +69,11 @@ export default async function PanelLayout({ children }: { children: React.ReactN
             Mode {getConfig().mode === 'demo' ? 'démonstration' : ''} — paiements et cautions en ligne simulés (aucune clé Stripe configurée).
           </div>
         )}
+        {getConfig().ephemeralStorage && (
+          <div className="bg-red-600 px-4 py-2 text-center text-xs font-semibold text-white" role="alert">
+            Stockage temporaire : sur cet hébergement, les données (réservations, comptes, réglages) ne sont pas conservées et peuvent être réinitialisées à tout moment. À utiliser uniquement pour une démonstration.
+          </div>
+        )}
         <main className="mx-auto max-w-6xl p-4 pb-20 sm:p-8">{children}</main>
       </div>
     </div>
