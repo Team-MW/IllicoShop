@@ -5,7 +5,7 @@ import { LegalPage } from '@/components/LegalPage';
 import { getStore } from '@/lib/db';
 
 // Modèle non encore validé : la page reste consultable, mais n'est pas proposée aux moteurs de recherche.
-export const metadata: Metadata = pageMeta({ title: 'Mentions légales', description: 'Mentions légales du site IllicoShop, location de véhicules utilitaires à Colomiers.', path: '/mentions-legales', index: false });
+export const metadata: Metadata = pageMeta({ title: 'Mentions légales', description: 'Mentions légales du site IllicoShop, location de véhicules utilitaires à Toulouse.', path: '/mentions-legales', index: false });
 
 export default async function LegalNoticePage() {
   const a = (await getStore().read()).settings.agency;

@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: 'IllicoShop — Location d’utilitaires',
     short_name: 'IllicoShop',
-    description: 'Location de véhicules utilitaires à Colomiers.',
+    description: 'Location de véhicules utilitaires à Toulouse.',
     start_url: '/',
     display: 'standalone',
     lang: 'fr',

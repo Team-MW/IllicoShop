@@ -20,7 +20,7 @@ const FAQ: [string, string][] = [
   ['J’ai perdu mon lien de suivi, que faire ?', 'Contactez l’agence : pour protéger votre dossier, il n’est pas possible de le retrouver avec un simple numéro de réservation.'],
   ['Quel permis faut-il pour louer un utilitaire ?', 'Le permis B suffit pour les véhicules dont le poids total autorisé en charge ne dépasse pas 3,5 tonnes, ce qui couvre les fourgons et les camions caisse courants. Les camions porteurs demandent un permis C1 ou C. Le permis requis est indiqué sur chaque fiche.'],
   ['Quel utilitaire choisir pour un déménagement ?', 'À titre indicatif : un fourgon pour un studio ou un deux-pièces, un camion caisse avec hayon pour un logement plus grand ou des objets lourds. Notre guide « Quel utilitaire choisir ? » donne des repères de volume.'],
-  ['Où se trouve l’agence ?', 'Au 3 rue Émile Baudot, 31770 Colomiers, dans l’ouest de l’agglomération toulousaine. Le retrait et le retour des véhicules se font à cette adresse.'],
+  ['Où se trouve l’agence ?', 'Dans l’ouest de l’agglomération de Toulouse, au 3 rue Émile Baudot (31770 Colomiers). Le retrait et le retour des véhicules se font à cette adresse.'],
   ['Que signifie « tarif sur demande » ?', 'Certains véhicules ne sont pas encore réservables en ligne. Contactez l’agence : elle vous indique leur tarif et leur disponibilité sur vos dates.'],
   ['Puis-je louer avec un chauffeur ?', 'Oui, sur demande. Remplissez le formulaire « Avec chauffeur » : l’agence vous répond avec une proposition adaptée.'],
 ];

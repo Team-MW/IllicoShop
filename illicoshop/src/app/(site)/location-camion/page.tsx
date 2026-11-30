@@ -5,8 +5,8 @@ import { pageMeta } from '@/lib/seo';
 const PATH = '/location-camion';
 
 export const metadata = pageMeta({
-  title: 'Location de camion poids lourd à Colomiers',
-  description: 'Location de camions porteurs à Colomiers, près de Toulouse : Renault Midlum et Renault Premium pour les gros volumes et les charges importantes. Permis C1 ou C.',
+  title: 'Location de camion poids lourd à Toulouse',
+  description: 'Location de camions porteurs à Toulouse : Renault Midlum et Renault Premium pour les gros volumes et les charges importantes. Permis C1 ou C.',
   path: PATH,
   image: '/vehicles/renault-premium-1.jpg',
 });
@@ -17,7 +17,7 @@ export default function Page() {
       <ContentHero
         crumbs={[{ label: 'Utilitaires', href: '/catalogue' }, { label: 'Camions poids lourds' }]}
         eyebrow="Camions porteurs"
-        title="Location de camion poids lourd à Colomiers"
+        title="Location de camion poids lourd à Toulouse"
         intro="Quand un utilitaire ne suffit plus : des camions porteurs avec caisse pour les très gros volumes et les charges importantes, à louer près de Toulouse."
       >
         <HeroActions />

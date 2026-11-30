@@ -1,6 +1,6 @@
 import { ImageResponse } from 'next/og';
 
-export const alt = 'IllicoShop — Location d’utilitaires à Colomiers, près de Toulouse';
+export const alt = 'IllicoShop — Location d’utilitaires à Toulouse';
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
 
@@ -21,7 +21,7 @@ export default function OpengraphImage() {
         </div>
         <div style={{ display: 'flex', flexDirection: 'column' }}>
           <div style={{ fontSize: 76, fontWeight: 800, lineHeight: 1.05, letterSpacing: -2 }}>Location d’utilitaires</div>
-          <div style={{ fontSize: 76, fontWeight: 800, lineHeight: 1.05, letterSpacing: -2, color: '#d4f53c' }}>à Colomiers, près de Toulouse</div>
+          <div style={{ fontSize: 76, fontWeight: 800, lineHeight: 1.05, letterSpacing: -2, color: '#d4f53c' }}>à Toulouse</div>
           <div style={{ marginTop: 28, fontSize: 30, color: 'rgba(255,255,255,0.7)' }}>Fourgons · Camions avec hayon · Camions porteurs — réservation en ligne</div>
         </div>
       </div>

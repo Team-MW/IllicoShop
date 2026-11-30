@@ -5,8 +5,8 @@ import { pageMeta } from '@/lib/seo';
 const PATH = '/location-camion-hayon';
 
 export const metadata = pageMeta({
-  title: 'Location de camion avec hayon à Colomiers',
-  description: 'Louez un camion caisse avec hayon élévateur à Colomiers, près de Toulouse : idéal pour un déménagement ou des charges lourdes. Réservation en ligne.',
+  title: 'Location de camion avec hayon à Toulouse',
+  description: 'Louez un camion caisse avec hayon élévateur à Toulouse : idéal pour un déménagement ou des charges lourdes. Réservation en ligne.',
   path: PATH,
 });
 
@@ -16,7 +16,7 @@ export default function Page() {
       <ContentHero
         crumbs={[{ label: 'Utilitaires', href: '/catalogue' }, { label: 'Camion avec hayon' }]}
         eyebrow="Camion caisse avec hayon"
-        title="Location de camion avec hayon à Colomiers"
+        title="Location de camion avec hayon à Toulouse"
         intro="Pour un déménagement complet ou des charges lourdes, le camion caisse avec hayon élévateur vous évite de porter : la plateforme monte vos meubles et vos appareils à hauteur du plancher."
       >
         <HeroActions />

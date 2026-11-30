@@ -8,8 +8,8 @@ import { Icon } from '@/components/Icon';
 import { todayParis } from '@/lib/period';
 
 export const metadata: Metadata = pageMeta({
-  title: 'Utilitaire avec chauffeur à Colomiers et Toulouse',
-  description: 'Vous ne souhaitez pas conduire ? Demandez un utilitaire avec chauffeur au départ de Colomiers : décrivez votre trajet, l’agence vous répond avec une proposition.',
+  title: 'Utilitaire avec chauffeur à Toulouse',
+  description: 'Vous ne souhaitez pas conduire ? Demandez un utilitaire avec chauffeur au départ de Toulouse : décrivez votre trajet, l’agence vous répond avec une proposition.',
   path: '/avec-chauffeur',
 });
 
@@ -20,7 +20,7 @@ export default function DriverPage() {
         <div className="container-page max-w-4xl">
           <Breadcrumbs items={[{ label: 'Avec chauffeur' }]} dark />
           <p className="mt-5 text-xs font-bold tracking-[0.18em] text-lime uppercase sm:mt-8">On conduit pour vous</p>
-          <h1 className="mt-2 text-3xl leading-tight font-extrabold sm:text-5xl">Utilitaire avec chauffeur, au départ de Colomiers</h1>
+          <h1 className="mt-2 text-3xl leading-tight font-extrabold sm:text-5xl">Utilitaire avec chauffeur, au départ de Toulouse</h1>
           <p className="mt-4 max-w-2xl text-base leading-relaxed text-white/70 sm:text-lg">Décrivez votre besoin : l’agence étudie votre demande et vous recontacte avec une proposition. Aucun prix n’est calculé automatiquement, et la demande ne vous engage pas.</p>
         </div>
       </section>

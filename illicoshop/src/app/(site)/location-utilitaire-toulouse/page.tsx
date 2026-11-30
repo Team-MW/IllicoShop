@@ -6,8 +6,8 @@ import { pageMeta } from '@/lib/seo';
 const PATH = '/location-utilitaire-toulouse';
 
 export const metadata = pageMeta({
-  title: 'Location d’utilitaire près de Toulouse, à Colomiers',
-  description: 'Location de fourgons et de camions à Colomiers, dans l’ouest toulousain : pour Toulouse, Blagnac, Tournefeuille, Cornebarrieu, Pibrac, Plaisance-du-Touch.',
+  title: 'Louer un utilitaire à Toulouse ouest',
+  description: 'Location de fourgons et de camions à Toulouse : pour Toulouse, Blagnac, Tournefeuille, Cornebarrieu, Pibrac, Plaisance-du-Touch.',
   path: PATH,
   image: '/vehicles/mercedes-sprinter-1.jpg',
 });
@@ -17,23 +17,22 @@ export default async function Page() {
   return (
     <>
       <ContentHero
-        crumbs={[{ label: 'Location d’utilitaire près de Toulouse' }]}
+        crumbs={[{ label: 'Location d’utilitaire à Toulouse' }]}
         eyebrow="Ouest toulousain"
-        title="Location d’utilitaire près de Toulouse"
-        intro={`Notre agence est installée à ${a.city}, dans l’ouest de l’agglomération toulousaine. Vous y louez un fourgon ou un camion pour vos transports dans toute la région.`}
+        title="Louer un utilitaire dans l’ouest de Toulouse"
+        intro="Notre agence est installée dans l’ouest de l’agglomération toulousaine. Vous y louez un fourgon ou un camion pour vos transports à Toulouse et dans toute la région."
       >
         <HeroActions />
       </ContentHero>
 
       <Prose>
-        <h2>Une agence à Colomiers, dans le secteur de Toulouse</h2>
+        <h2>Une agence dans l’ouest de Toulouse</h2>
         <p>
-          Le retrait et le retour des véhicules se font à l’agence, {a.address}, {a.zip} {a.city}. Colomiers est la deuxième ville de Haute-Garonne et jouxte Toulouse par l’ouest : l’agence convient donc aussi bien aux habitants de Colomiers
-          qu’à ceux de Toulouse et des communes voisines.
+          Le retrait et le retour des véhicules se font à l’agence, {a.address}, {a.zip} {a.city}. Située dans l’ouest de l’agglomération, elle est pratique aussi bien depuis Toulouse que depuis les communes voisines.
         </p>
 
         <h2>Les communes proches de l’agence</h2>
-        <p>Vous habitez ou travaillez dans l’une de ces communes voisines de Colomiers ? L’agence est toute proche :</p>
+        <p>Vous habitez ou travaillez à Toulouse ou dans l’une de ces communes de l’ouest toulousain ? L’agence est toute proche :</p>
         <ul>
           <li><strong>Toulouse</strong>, notamment ses quartiers ouest ;</li>
           <li><strong>Blagnac</strong> ;</li>
@@ -67,13 +66,13 @@ export default async function Page() {
         </p>
       </Prose>
 
-      <VehicleGrid categories={['fourgon', 'caisse_hayon', 'camion']} title="Les véhicules disponibles à Colomiers" />
+      <VehicleGrid categories={['fourgon', 'caisse_hayon', 'camion']} title="Les véhicules disponibles à Toulouse" />
 
       <PageFaq
         items={[
           ['Où se trouve l’agence de location ?', `L’agence IllicoShop est située ${a.address}, ${a.zip} ${a.city}, dans l’ouest de l’agglomération toulousaine.`],
-          ['Puis-je louer à Colomiers pour un trajet hors de la région ?', 'Oui. Vous êtes libre de votre itinéraire : le véhicule doit simplement être rendu à l’agence de Colomiers à la date et à l’heure prévues.'],
-          ['Peut-on rendre le véhicule dans une autre ville ?', 'Non, le retrait et le retour se font tous les deux à l’agence de Colomiers.'],
+          ['Puis-je louer à Toulouse pour un trajet hors de la région ?', 'Oui. Vous êtes libre de votre itinéraire : le véhicule doit simplement être rendu à l’agence de Toulouse à la date et à l’heure prévues.'],
+          ['Peut-on rendre le véhicule dans une autre ville ?', 'Non, le retrait et le retour se font tous les deux à l’agence de Toulouse.'],
           ['Comment réserver ?', 'En ligne, en choisissant vos dates puis votre véhicule. Votre demande est validée par l’agence et vous suivez tout depuis votre lien personnel.'],
         ]}
       />

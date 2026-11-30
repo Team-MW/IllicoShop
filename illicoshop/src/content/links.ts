@@ -5,7 +5,7 @@ export const RENTAL_PAGES = [
   { href: '/location-camion-hayon', label: 'Location de camion avec hayon', short: 'Camion avec hayon' },
   { href: '/location-camion', label: 'Location de camion poids lourd', short: 'Camions poids lourds' },
   { href: '/location-utilitaire-demenagement', label: 'Utilitaire pour un déménagement', short: 'Déménagement' },
-  { href: '/location-utilitaire-toulouse', label: 'Location d’utilitaire près de Toulouse', short: 'Secteur de Toulouse' },
+  { href: '/location-utilitaire-toulouse', label: 'Location d’utilitaire à Toulouse', short: 'Utilitaire à Toulouse' },
 ] as const;
 
 export const GUIDE_PAGES = [

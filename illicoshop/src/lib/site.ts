@@ -12,4 +12,5 @@ export function offerFor(db: Db, v: Vehicle, period: Period): { available: boole
   return { available, quote };
 }
 
-export const agencyLabel = (db: Db) => `${db.settings.agency.city} — ${db.settings.agency.address}`;
+/** Libellé commercial de l'agence dans la recherche. L'adresse postale complète figure sur la page « L'agence ». */
+export const agencyLabel = (db: Db) => `Toulouse — ${db.settings.agency.address}`;

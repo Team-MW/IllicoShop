@@ -49,8 +49,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!v) return { title: 'Véhicule introuvable', robots: { index: false } };
   const price = v.pricePerDayCents !== null ? ` dès ${euro(v.pricePerDayCents)} par jour` : '';
   return pageMeta({
-    title: `Location ${v.name} à Colomiers`,
-    description: `Louez un ${v.name} à Colomiers, près de Toulouse${price}. ${v.description ?? ''}`.trim().slice(0, 158),
+    title: `Location ${v.name} à Toulouse`,
+    description: `Louez un ${v.name} à Toulouse${price}. ${v.description ?? ''}`.trim().slice(0, 158),
     path: `/vehicule/${v.id}`,
     image: v.photos[0]?.url,
   });
@@ -146,7 +146,7 @@ export default async function VehiclePage({ params, searchParams }: Props) {
           <div className="mt-10">
             <Badge>{CATEGORY_LABEL[v.category]}</Badge>
             <h1 className="mt-3 text-3xl font-extrabold sm:text-4xl">
-              Location {v.name} <span className="block text-lg font-semibold text-muted sm:text-xl">à Colomiers, près de Toulouse</span>
+              Location {v.name} <span className="block text-lg font-semibold text-muted sm:text-xl">à Toulouse</span>
             </h1>
             {v.note && (
               <p className="mt-3 flex items-start gap-2 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
@@ -182,7 +182,7 @@ export default async function VehiclePage({ params, searchParams }: Props) {
           <div className="prose-page mt-3 max-w-none text-sm">
             <ul>
               <li>
-                Le retrait et le retour se font à l’agence de {db.settings.agency.city}, {db.settings.agency.address}. Voir <Link href="/agence">les informations pratiques</Link>.
+                Le retrait et le retour se font à l’agence, {db.settings.agency.address}, {db.settings.agency.zip} {db.settings.agency.city}. Voir <Link href="/agence">les informations pratiques</Link>.
               </li>
               <li>
                 Chaque tranche de 24 heures commencée compte pour un jour de location. Le prix est figé au moment de la réservation.

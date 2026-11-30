@@ -4,8 +4,8 @@ import { pageMeta } from '@/lib/seo';
 import { Listing } from '@/components/Listing';
 
 export const metadata: Metadata = pageMeta({
-  title: 'Utilitaires à louer à Colomiers, près de Toulouse',
-  description: 'Tous nos utilitaires à louer à Colomiers, près de Toulouse : fourgons, camion avec hayon, camions porteurs. Disponibilité et prix total selon vos dates.',
+  title: 'Utilitaires à louer à Toulouse',
+  description: 'Tous nos utilitaires à louer à Toulouse : fourgons, camion avec hayon, camions porteurs. Disponibilité et prix total selon vos dates.',
   path: '/catalogue',
   image: '/vehicles/peugeot-boxer-1.jpg',
 });
@@ -14,7 +14,7 @@ const INTRO = (
   <>
     <h2>Fourgons, camion avec hayon et camions porteurs</h2>
     <p>
-      Retrouvez ici tous les véhicules utilitaires à louer à l’agence IllicoShop de Colomiers, près de Toulouse. Indiquez vos dates de départ et de retour : chaque véhicule affiche sa disponibilité et son prix total pour la période choisie.
+      Retrouvez ici tous les véhicules utilitaires à louer à l’agence IllicoShop de Toulouse. Indiquez vos dates de départ et de retour : chaque véhicule affiche sa disponibilité et son prix total pour la période choisie.
       Les véhicules marqués « tarif sur demande » se réservent en contactant l’agence.
     </p>
     <ul>
@@ -35,5 +35,5 @@ const INTRO = (
 );
 
 export default async function CataloguePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  return <Listing sp={await searchParams} path="/catalogue" title="Utilitaires à louer à Colomiers" categories={['fourgon', 'caisse_hayon', 'camion']} emptyText="Aucun véhicule ne correspond à cette catégorie pour le moment." intro={INTRO} />;
+  return <Listing sp={await searchParams} path="/catalogue" title="Utilitaires à louer à Toulouse" categories={['fourgon', 'caisse_hayon', 'camion']} emptyText="Aucun véhicule ne correspond à cette catégorie pour le moment." intro={INTRO} />;
 }

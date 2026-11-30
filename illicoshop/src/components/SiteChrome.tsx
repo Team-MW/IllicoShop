@@ -68,7 +68,7 @@ export function Footer({ settings }: { settings: Settings }) {
       <div className="container-page grid gap-8 py-10 sm:grid-cols-2 sm:gap-10 sm:py-14 lg:grid-cols-4">
         <div className="space-y-4">
           <Logo />
-          <p className="max-w-xs text-sm leading-relaxed text-white/60">Location de véhicules utilitaires à Colomiers, aux portes de Toulouse.</p>
+          <p className="max-w-xs text-sm leading-relaxed text-white/60">Location de véhicules utilitaires à Toulouse.</p>
         </div>
         <div>
           <h2 className="mb-4 font-sans text-xs font-bold tracking-[0.18em] text-white/50 uppercase">Louer</h2>

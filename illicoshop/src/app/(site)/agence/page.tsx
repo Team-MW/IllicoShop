@@ -9,8 +9,8 @@ import { getConfig } from '@/lib/config';
 import { getStore } from '@/lib/db';
 
 export const metadata: Metadata = pageMeta({
-  title: 'Agence de location d’utilitaires à Colomiers',
-  description: 'Adresse, contact et informations pratiques de l’agence IllicoShop, 3 rue Émile Baudot à Colomiers (31770), dans l’ouest de Toulouse.',
+  title: 'Agence de location d’utilitaires à Toulouse',
+  description: 'Adresse, contact et informations pratiques de l’agence IllicoShop de Toulouse : 3 rue Émile Baudot, 31770 Colomiers, dans l’ouest de l’agglomération.',
   path: '/agence',
 });
 
@@ -41,7 +41,7 @@ export default async function AgencyPage() {
       />
       <Breadcrumbs items={[{ label: 'L’agence' }]} />
       <p className="eyebrow mt-5">L’agence</p>
-      <h1 className="mt-2 text-3xl font-extrabold sm:text-4xl">Agence de location d’utilitaires à {a.city}</h1>
+      <h1 className="mt-2 text-3xl font-extrabold sm:text-4xl">Agence de location d’utilitaires à Toulouse</h1>
       <p className="mt-3 max-w-2xl text-muted">L’agence {a.name} loue des fourgons, un camion avec hayon et des camions porteurs. Le retrait et le retour des véhicules se font sur place, dans l’ouest de l’agglomération toulousaine.</p>
       <div className="mt-8 grid gap-6 md:grid-cols-2">
         <dl className="card divide-y divide-line">
@@ -96,7 +96,7 @@ export default async function AgencyPage() {
         <Prose>
           <h2>Venir à l’agence</h2>
           <p>
-            L’agence se trouve {a.address}, {a.zip} {a.city}. Colomiers jouxte Toulouse par l’ouest : l’agence est donc facilement accessible depuis Toulouse, Blagnac, Tournefeuille, Cornebarrieu, Pibrac ou Plaisance-du-Touch. Le bouton « Voir sur
+            L’agence se trouve {a.address}, {a.zip} {a.city}, dans l’ouest de l’agglomération toulousaine : elle est facilement accessible depuis Toulouse, Blagnac, Tournefeuille, Cornebarrieu, Pibrac ou Plaisance-du-Touch. Le bouton « Voir sur
             la carte » ci-dessus ouvre l’itinéraire.
           </p>
           <h2>Ce que vous pouvez louer</h2>

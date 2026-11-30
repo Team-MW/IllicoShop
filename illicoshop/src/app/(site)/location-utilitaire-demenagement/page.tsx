@@ -5,8 +5,8 @@ import { pageMeta } from '@/lib/seo';
 const PATH = '/location-utilitaire-demenagement';
 
 export const metadata = pageMeta({
-  title: 'Location d’utilitaire pour déménagement à Colomiers',
-  description: 'Déménagez vous-même avec un utilitaire loué à Colomiers, près de Toulouse : fourgon ou camion avec hayon, conseils pour choisir le volume et organiser la journée.',
+  title: 'Location d’utilitaire pour déménagement à Toulouse',
+  description: 'Déménagez vous-même avec un utilitaire loué à Toulouse : fourgon ou camion avec hayon, conseils pour choisir le volume et organiser la journée.',
   path: PATH,
   image: '/vehicles/fiat-ducato-1.jpg',
 });
@@ -18,7 +18,7 @@ export default function Page() {
         crumbs={[{ label: 'Utilitaires', href: '/catalogue' }, { label: 'Déménagement' }]}
         eyebrow="Déménagement"
         title="Louer un utilitaire pour son déménagement"
-        intro="Déménager soi-même, c’est avant tout choisir le bon véhicule et bien s’organiser. Voici comment réussir votre déménagement avec un utilitaire loué à Colomiers."
+        intro="Déménager soi-même, c’est avant tout choisir le bon véhicule et bien s’organiser. Voici comment réussir votre déménagement avec un utilitaire loué à Toulouse."
       >
         <HeroActions />
       </ContentHero>

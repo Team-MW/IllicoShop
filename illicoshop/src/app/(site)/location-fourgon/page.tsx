@@ -5,8 +5,8 @@ import { pageMeta } from '@/lib/seo';
 const PATH = '/location-fourgon';
 
 export const metadata = pageMeta({
-  title: 'Location de fourgon à Colomiers, près de Toulouse',
-  description: 'Louez un fourgon utilitaire à Colomiers : Renault Master, Peugeot Boxer, Fiat Ducato, Mercedes Sprinter, Iveco. Permis B, réservation en ligne, prix total affiché.',
+  title: 'Location de fourgon à Toulouse',
+  description: 'Louez un fourgon utilitaire à Toulouse : Renault Master, Peugeot Boxer, Fiat Ducato, Mercedes Sprinter, Iveco. Permis B, réservation en ligne, prix total affiché.',
   path: PATH,
   image: '/vehicles/renault-master-1.jpg',
 });
@@ -17,8 +17,8 @@ export default function Page() {
       <ContentHero
         crumbs={[{ label: 'Utilitaires', href: '/catalogue' }, { label: 'Location de fourgon' }]}
         eyebrow="Location de fourgon"
-        title="Location de fourgon à Colomiers"
-        intro="Un déménagement, un meuble à récupérer, du matériel à livrer ? Louez un fourgon tôlé à Colomiers, aux portes de Toulouse, et réservez-le en ligne en quelques minutes."
+        title="Location de fourgon à Toulouse"
+        intro="Un déménagement, un meuble à récupérer, du matériel à livrer ? Louez un fourgon tôlé à Toulouse, et réservez-le en ligne en quelques minutes."
       >
         <HeroActions />
       </ContentHero>
@@ -59,7 +59,7 @@ export default function Page() {
           <li>Vous indiquez vos dates de départ et de retour : seuls les fourgons disponibles sont proposés.</li>
           <li>Vous voyez le <strong>prix total</strong> de la location avant de réserver. La caution est toujours indiquée à part.</li>
           <li>Vous envoyez votre demande en ligne et recevez un lien de suivi personnel.</li>
-          <li>Le jour du départ, vous présentez votre permis et une pièce d’identité à l’agence de Colomiers, puis vous prenez la route.</li>
+          <li>Le jour du départ, vous présentez votre permis et une pièce d’identité à l’agence de Toulouse, puis vous prenez la route.</li>
         </ol>
         <p>Pour les véhicules affichés « tarif sur demande », contactez directement l’agence : elle vous indique le prix et la disponibilité sur vos dates.</p>
       </Prose>
@@ -69,7 +69,7 @@ export default function Page() {
           ['Faut-il un permis spécial pour louer un fourgon ?', 'Non : les fourgons dont le poids total autorisé en charge ne dépasse pas 3,5 tonnes se conduisent avec le permis B. Le permis requis est précisé sur la fiche de chaque véhicule.'],
           ['Comment est calculé le prix de la location ?', 'Le prix par jour est multiplié par le nombre de jours : chaque tranche de 24 heures commencée compte pour un jour. Le total affiché avant de réserver est celui que vous payez ; la caution est indiquée séparément.'],
           ['Puis-je louer un fourgon pour quelques heures seulement ?', 'La location est facturée au minimum une journée. Vous pouvez tout à fait rendre le véhicule plus tôt.'],
-          ['Où récupérer le fourgon ?', 'À l’agence IllicoShop, 3 rue Émile Baudot à Colomiers (31770), dans le secteur ouest de Toulouse. Le retour se fait au même endroit.'],
+          ['Où récupérer le fourgon ?', 'À l’agence IllicoShop de Toulouse, 3 rue Émile Baudot (31770 Colomiers), dans l’ouest de l’agglomération. Le retour se fait au même endroit.'],
         ]}
       />
       <BookingCta />

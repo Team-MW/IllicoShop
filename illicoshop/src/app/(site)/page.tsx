@@ -13,7 +13,7 @@ import { agencyLabel, offerFor } from '@/lib/site';
 const STEPS: { icon: IconName; title: string; text: string }[] = [
   { icon: 'calendar', title: 'Choisissez vos dates', text: 'Indiquez le départ et le retour : seuls les véhicules réellement disponibles vous sont proposés, avec leur prix total.' },
   { icon: 'card', title: 'Réservez en ligne', text: 'Quelques informations suffisent. Vous recevez un lien de suivi personnel pour payer et suivre votre dossier.' },
-  { icon: 'truck', title: 'Prenez la route', text: 'Présentez votre permis et une pièce d’identité à l’agence de Colomiers, récupérez les clés, c’est parti.' },
+  { icon: 'truck', title: 'Prenez la route', text: 'Présentez votre permis et une pièce d’identité à l’agence de Toulouse, récupérez les clés, c’est parti.' },
 ];
 
 const PROMISES: { icon: IconName; title: string; text: string }[] = [
@@ -24,9 +24,9 @@ const PROMISES: { icon: IconName; title: string; text: string }[] = [
 ];
 
 export const metadata = pageMeta({
-  title: 'Location d’utilitaires à Colomiers et Toulouse | IllicoShop',
+  title: 'Location d’utilitaires à Toulouse | IllicoShop',
   absoluteTitle: true,
-  description: 'Louez un fourgon, un camion avec hayon ou un camion porteur à Colomiers, aux portes de Toulouse. Prix total affiché, réservation en ligne en quelques minutes.',
+  description: 'Louez un fourgon, un camion avec hayon ou un camion porteur à Toulouse. Prix total affiché, réservation en ligne en quelques minutes.',
   path: '/',
   image: '/vehicles/renault-master-1.jpg',
 });
@@ -46,10 +46,10 @@ export default async function HomePage() {
       '@id': `${base}/#agence`,
       name: a.name,
       url: base,
-      description: 'Location de véhicules utilitaires à Colomiers, près de Toulouse : fourgons, camions avec hayon, camions porteurs.',
+      description: 'Location de véhicules utilitaires à Toulouse : fourgons, camions avec hayon, camions porteurs.',
       image: `${base}/vehicles/renault-master-1.jpg`,
       address: { '@type': 'PostalAddress', streetAddress: a.address, postalCode: a.zip, addressLocality: a.city, addressRegion: 'Occitanie', addressCountry: 'FR' },
-      areaServed: ['Colomiers', 'Toulouse', 'Blagnac', 'Tournefeuille', 'Cornebarrieu', 'Pibrac', 'Plaisance-du-Touch'].map((name) => ({ '@type': 'City', name })),
+      areaServed: ['Toulouse', 'Blagnac', 'Tournefeuille', 'Cornebarrieu', 'Pibrac', 'Plaisance-du-Touch'].map((name) => ({ '@type': 'City', name })),
       ...(a.phone ? { telephone: a.phone } : {}),
       ...(a.email ? { email: a.email } : {}),
       ...(a.hours ? { openingHours: a.hours } : {}),
@@ -66,7 +66,7 @@ export default async function HomePage() {
         <div className="pointer-events-none absolute -top-40 -right-40 size-[36rem] rounded-full bg-lime/10 blur-3xl" aria-hidden="true" />
         <div className="container-page relative pt-10 pb-28 sm:pt-20 sm:pb-36">
           <h1 className="max-w-3xl text-[2.35rem] leading-[1.05] font-extrabold sm:text-6xl">
-            Location d’utilitaires à Colomiers, <span className="text-lime">illico.</span>
+            Location d’utilitaires à Toulouse, <span className="text-lime">illico.</span>
           </h1>
           <p className="mt-4 max-w-xl text-base leading-relaxed text-white/70 sm:mt-5 sm:text-lg">
             Fourgons, camions avec hayon et camions porteurs à louer aux portes de Toulouse. Choisissez vos dates, voyez le prix total, réservez en quelques minutes.
@@ -138,18 +138,18 @@ export default async function HomePage() {
       <section className="container-page mt-16 sm:mt-24" aria-labelledby="locations-titre">
         <p className="eyebrow">Nos locations</p>
         <h2 id="locations-titre" className="mt-2 max-w-3xl text-3xl font-extrabold sm:text-4xl">
-          Un utilitaire pour chaque besoin, à Colomiers
+          Un utilitaire pour chaque besoin, à Toulouse
         </h2>
         <div className="mt-5 grid gap-8 lg:grid-cols-[1.3fr_1fr]">
           <div className="prose-page max-w-none">
             <p>
-              IllicoShop loue des véhicules utilitaires à Colomiers, dans l’ouest de l’agglomération toulousaine. Que vous prépariez un <Link href="/location-utilitaire-demenagement">déménagement</Link>, que vous deviez transporter un
+              IllicoShop loue des véhicules utilitaires à Toulouse. Que vous prépariez un <Link href="/location-utilitaire-demenagement">déménagement</Link>, que vous deviez transporter un
               meuble ou livrer du matériel, vous trouvez ici le véhicule adapté : un <Link href="/location-fourgon">fourgon</Link> qui se conduit avec le permis B, un{' '}
               <Link href="/location-camion-hayon">camion caisse avec hayon élévateur</Link> pour les charges lourdes, ou un <Link href="/location-camion">camion porteur</Link> pour les très gros volumes.
             </p>
             <p>
               La réservation se fait en ligne : vous choisissez vos dates, vous voyez immédiatement les véhicules disponibles et leur <strong>prix total</strong>, puis vous recevez un numéro de réservation et un lien de suivi personnel.
-              L’agence se trouve {a.address}, à {a.city}, tout près de Toulouse, Blagnac et Tournefeuille : voir <Link href="/location-utilitaire-toulouse">la location d’utilitaire près de Toulouse</Link>.
+              L’agence se trouve {a.address}, dans l’ouest de l’agglomération, tout près de Blagnac et de Tournefeuille : voir <Link href="/location-utilitaire-toulouse">la location d’utilitaire à Toulouse</Link>.
             </p>
           </div>
           <ul className="card divide-y divide-line self-start">
@@ -203,7 +203,7 @@ export default async function HomePage() {
           <span className="flex size-11 items-center justify-center rounded-xl bg-ink text-lime">
             <Icon name="pin" />
           </span>
-          <h2 className="text-2xl font-extrabold">Une agence à Colomiers</h2>
+          <h2 className="text-2xl font-extrabold">Une agence à Toulouse</h2>
           <p className="text-sm leading-relaxed text-muted">
             Retrait et retour des véhicules au {a.address}, {a.zip} {a.city}.
           </p>

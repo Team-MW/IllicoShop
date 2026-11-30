@@ -30,7 +30,7 @@ export default async function ReservationPage({ params, searchParams }: { params
       </nav>
       <h1 className="text-3xl font-extrabold sm:text-4xl">Votre réservation</h1>
       <p className="mt-2 mb-8 text-muted">
-        {v.name} · du {fmtDateTime(period.startUtc!)} au {fmtDateTime(period.endUtc!)} · retrait à {db.settings.agency.city}
+        {v.name} · du {fmtDateTime(period.startUtc!)} au {fmtDateTime(period.endUtc!)} · retrait à l’agence de Toulouse
       </p>
       <ReservationForm
         vehicleId={v.id}
