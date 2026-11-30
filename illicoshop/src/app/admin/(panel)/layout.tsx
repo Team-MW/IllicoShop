@@ -4,7 +4,7 @@ import { AdminNav } from '@/components/AdminNav';
 import { Logo } from '@/components/SiteChrome';
 import { logoutAction } from '../actions';
 import { requireUser, roleAtLeast } from '@/lib/auth';
-import { getConfig, paymentProviderName } from '@/lib/config';
+import { demoAccountActive, getConfig, isHosted, paymentProviderName } from '@/lib/config';
 import { getStore } from '@/lib/db';
 import { ROLE_LABEL } from '@/lib/format';
 import type { Role } from '@/lib/types';
@@ -61,6 +61,12 @@ export default async function PanelLayout({ children }: { children: React.ReactN
         {simulated && (
           <div className="bg-amber-300 px-4 py-2 text-center text-xs font-semibold print:hidden" role="note">
             Mode {getConfig().mode === 'demo' ? 'démonstration' : ''} — paiements et cautions en ligne simulés (aucune clé Stripe configurée).
+          </div>
+        )}
+        {demoAccountActive() && isHosted() && (
+          <div className="bg-red-600 px-4 py-2 text-center text-xs font-semibold text-white print:hidden" role="alert">
+            Compte de démonstration actif sur un site public : ses identifiants sont affichés sur la page de connexion, n’importe qui peut entrer ici. N’enregistrez aucune donnée ni pièce d’identité réelle tant que ADMIN_EMAIL et
+            ADMIN_PASSWORD ne sont pas définis chez l’hébergeur.
           </div>
         )}
         {getConfig().ephemeralStorage && (

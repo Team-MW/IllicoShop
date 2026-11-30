@@ -4,13 +4,13 @@ import { ActionForm, SubmitButton } from '@/components/forms';
 import { Logo } from '@/components/SiteChrome';
 import { loginAction } from '../actions';
 import { getUser } from '@/lib/auth';
-import { DEMO_ADMIN, getConfig } from '@/lib/config';
+import { DEMO_ADMIN, demoAccountActive } from '@/lib/config';
 
 export const metadata: Metadata = { title: 'Connexion — Espace agence', robots: { index: false, follow: false } };
 
 export default async function LoginPage() {
   if (await getUser()) redirect('/admin');
-  const demo = getConfig().mode === 'demo';
+  const demo = demoAccountActive();
   return (
     <main className="on-dark flex min-h-dvh items-center justify-center bg-ink px-4 py-10">
       <div className="w-full max-w-sm">

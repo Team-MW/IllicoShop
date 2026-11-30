@@ -70,3 +70,18 @@ export function paymentProviderName(cfg: AppConfig = getConfig()): 'stripe' | 's
   if (cfg.mode === 'production') throw new Error('Paiement simulé interdit en production.');
   return 'simulation';
 }
+
+/** Compte administrateur personnalisé (ADMIN_EMAIL + ADMIN_PASSWORD d'au moins 12 caractères), utilisable dans tous les modes. */
+export function customAdmin(cfg: AppConfig = getConfig()): { email: string; password: string } | null {
+  return cfg.adminEmail && cfg.adminPassword && cfg.adminPassword.length >= 12 ? { email: cfg.adminEmail.toLowerCase(), password: cfg.adminPassword } : null;
+}
+
+/** true tant que le compte de démonstration (identifiants publics) est celui qui donne accès à l'espace agence. */
+export function demoAccountActive(cfg: AppConfig = getConfig()): boolean {
+  return cfg.mode === 'demo' && !customAdmin(cfg);
+}
+
+/** true si le site est exposé sur Internet (et non sur le poste du développeur). */
+export function isHosted(cfg: AppConfig = getConfig()): boolean {
+  return !/^https?:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(cfg.publicUrl);
+}

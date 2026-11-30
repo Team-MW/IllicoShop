@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { DEMO_ADMIN, getConfig } from './config';
+import { DEMO_ADMIN, customAdmin, getConfig } from './config';
 import { hashPassword } from './password';
 import { defaultSettings, seedOptions, seedVehicles } from './seed';
 import type { Db } from './types';
@@ -321,16 +321,14 @@ export class PostgresStore implements Store {
 /** Crée le compte administrateur attendu s'il manque. Renvoie true si la base a changé. */
 function ensureAdmin(db: Db): boolean {
   const cfg = getConfig();
-  const wanted =
-    cfg.mode === 'production'
-      ? cfg.adminEmail && cfg.adminPassword && cfg.adminPassword.length >= 12
-        ? { email: cfg.adminEmail.toLowerCase(), password: cfg.adminPassword }
-        : null
-      : DEMO_ADMIN;
+  // Un compte personnalisé (ADMIN_EMAIL / ADMIN_PASSWORD) remplace le compte de démonstration, dans tous les modes.
+  const wanted = customAdmin(cfg) ?? (cfg.mode === 'demo' ? DEMO_ADMIN : null);
   let changed = false;
-  if (cfg.mode === 'production' && db.users.some((u) => u.email === DEMO_ADMIN.email)) {
-    // Le compte de démonstration ne doit jamais exister en production.
+  if (wanted?.email !== DEMO_ADMIN.email && db.users.some((u) => u.email === DEMO_ADMIN.email)) {
+    // Le compte de démonstration (identifiants publics) ne doit plus exister, ni ses sessions.
+    const demoIds = db.users.filter((u) => u.email === DEMO_ADMIN.email).map((u) => u.id);
     db.users = db.users.filter((u) => u.email !== DEMO_ADMIN.email);
+    db.sessions = db.sessions.filter((x) => !demoIds.includes(x.userId));
     changed = true;
   }
   if (!wanted || db.users.some((u) => u.email === wanted.email)) return changed;

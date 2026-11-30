@@ -14,7 +14,7 @@ import { getStore } from '../src/lib/db';
 import * as svc from '../src/lib/services';
 import { computeTotals, currentDeposit, departureBlockers, depositView } from '../src/lib/finance';
 import { normalizeStripeEvent, signStripePayload, verifyStripeSignature } from '../src/lib/payments/stripe';
-import { configErrors, paymentProviderName } from '../src/lib/config';
+import { configErrors, customAdmin, demoAccountActive, isHosted, paymentProviderName } from '../src/lib/config';
 import { DAY, HOUR } from '../src/lib/time';
 import { AppError } from '../src/lib/types';
 
@@ -188,4 +188,10 @@ test('production : démarrage refusé sans configuration, simulation impossible'
   assert.equal(configErrors({ ...full, ephemeralStorage: false }).length, 0);
   assert.match(configErrors({ ...full, ephemeralStorage: true })[0], /non persistant/);
   delete process.env.PUBLIC_URL;
+  // Compte personnalisé : remplace le compte de démonstration, même en mode démo.
+  assert.equal(demoAccountActive({ ...base, mode: 'demo' }), true); // mot de passe trop court : ignoré
+  assert.equal(demoAccountActive({ ...full, mode: 'demo' }), false);
+  assert.equal(customAdmin({ ...full, adminEmail: 'Chef@Agence.FR' })?.email, 'chef@agence.fr');
+  assert.equal(isHosted({ ...base, mode: 'demo', publicUrl: 'http://localhost:3000' }), false);
+  assert.equal(isHosted({ ...base, mode: 'demo', publicUrl: 'https://illicoshop.vercel.app' }), true);
 });

@@ -25,6 +25,8 @@ En mode démo, l'espace agence est sur `/admin` avec le compte `admin@illicoshop
 | `demo` (défaut) | Compte admin de démo. Sans clé Stripe, paiements et cautions passent par une **page de simulation**, signalée par un bandeau. |
 | `production` | Le serveur **refuse de démarrer** s'il manque `ADMIN_EMAIL`, `ADMIN_PASSWORD` (12 caractères min.), `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` ou `PUBLIC_URL`. Aucune simulation possible, pas de compte de démo. |
 
+Dès que le site est en ligne, définissez `ADMIN_EMAIL` et `ADMIN_PASSWORD` (12 caractères min.) même en mode démo : ce compte **remplace** le compte de démonstration, dont les identifiants sont publics. Un bandeau rouge le rappelle dans l'espace agence tant que ce n'est pas fait.
+
 Autres variables : `PORT`, `DATA_DIR` (dossier de la base), `PUBLIC_URL` (retours de paiement). Voir `.env.example`. Les secrets restent dans l'environnement, jamais dans le dépôt.
 
 ## Données : fichier local ou Supabase
