@@ -63,8 +63,14 @@ export const currentSessionHash = async () => {
 export const getUser = cache(async (): Promise<User | null> => {
   const hash = await currentSessionHash();
   if (!hash) return null;
-  const db = await getStore().read();
-  const session = db.sessions.find((s) => s.idHash === hash && s.expiresAt > Date.now());
+  const find = (d: Awaited<ReturnType<ReturnType<typeof getStore>['read']>>) => d.sessions.find((s) => s.idHash === hash && s.expiresAt > Date.now());
+  let db = await getStore().read();
+  let session = find(db);
+  if (!session) {
+    // La session vient peut-être d'être créée par une autre instance du serveur : on relit à la source.
+    db = await getStore().read({ fresh: true });
+    session = find(db);
+  }
   if (!session) return null;
   const user = db.users.find((u) => u.id === session.userId);
   return user && user.active ? user : null;

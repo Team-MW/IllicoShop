@@ -49,6 +49,9 @@ export function stripeProvider(secretKey: string): PaymentProvider {
         '/checkout/sessions',
         {
           mode: 'payment',
+          // Carte bancaire uniquement : seul moyen compatible avec l'empreinte de caution, et pas de paiement différé.
+          allowed_payment_method_types: { 0: 'card' },
+          locale: 'fr',
           customer_email: p.customerEmail,
           success_url: p.returnUrl,
           cancel_url: p.returnUrl,

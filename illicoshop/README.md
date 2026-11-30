@@ -9,7 +9,7 @@ Application **Next.js 16** (App Router, React 19, TypeScript, Tailwind CSS 4) : 
 ```bash
 npm install
 npm run dev        # http://localhost:3000
-npm test           # 15 tests (règles métier, paiement/caution, dossier client, stockage)
+npm test           # 16 tests (règles métier, paiement/caution, dossier client, stockage)
 npm run test:supabase   # 5 tests contre le vrai projet Supabase (.env.local requis)
 npm run build && npm start
 ```
@@ -50,7 +50,7 @@ Sur Vercel **sans** Supabase, le disque est en lecture seule : l'application se 
 - Webhook : `POST /api/v1/webhooks/payments`, signature HMAC SHA-256 vérifiée (tolérance 5 min), événements dédoublonnés.
 - Événements à activer : `checkout.session.completed`, `checkout.session.expired`, `payment_intent.succeeded`, `payment_intent.payment_failed`, `payment_intent.amount_capturable_updated`, `payment_intent.canceled`, `charge.refunded`.
 
-> L'adaptateur Stripe n'a **pas encore été testé avec un vrai compte** (aucune clé de test fournie). Tout le parcours est validé en simulation ; la signature et la conversion des événements sont couvertes par les tests.
+> Validé en mode test avec un vrai compte Stripe : paiement par carte sur la page hébergée, empreinte de caution, encaissement partiel, remboursement, libération, et rejeu des vrais événements Stripe sur le webhook. Seule la carte bancaire est proposée (`allowed_payment_method_types`).
 
 ## Structure
 

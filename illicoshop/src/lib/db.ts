@@ -42,8 +42,12 @@ function migrate(db: Db): Db {
 }
 
 export interface Store {
-  /** Lecture seule : ne pas modifier l'objet renvoyé. */
-  read(): Promise<Db>;
+  /**
+   * Lecture seule : ne pas modifier l'objet renvoyé.
+   * `fresh` force une relecture à la source (à utiliser quand on ne trouve pas ce qu'une autre
+   * instance du serveur vient peut-être d'écrire : session, réservation, paiement).
+   */
+  read(opts?: { fresh?: boolean }): Promise<Db>;
   /**
    * « Vérifier puis écrire » atomique. `fn` est synchrone et ne doit toucher que `db` :
    * elle peut être rejouée si une autre écriture est passée entre-temps.
@@ -200,8 +204,8 @@ export class SupabaseStore implements Store {
     return got;
   }
 
-  async read(): Promise<Db> {
-    return (await this.load(false)).db;
+  async read(opts?: { fresh?: boolean }): Promise<Db> {
+    return (await this.load(!!opts?.fresh)).db;
   }
 
   /** Dernier état présent dans le stockage, sans rien créer (null s'il n'y en a pas). */
@@ -380,7 +384,7 @@ function instance() {
 export function getStore(): Store {
   const { store, ready } = instance();
   return {
-    read: async () => (await ready, store.read()),
+    read: async (opts) => (await ready, store.read(opts)),
     tx: async (fn) => (await ready, store.tx(fn)),
   };
 }

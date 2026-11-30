@@ -25,8 +25,12 @@ const TRANSITION_LABEL: Record<string, [string, string]> = {
 export default async function ReservationDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser('agent');
   const { id } = await params;
-  const db = (await getStore().read());
-  const res = db.reservations.find((r) => r.id === id);
+  let db = await getStore().read();
+  let res = db.reservations.find((r) => r.id === id);
+  if (!res) {
+    db = await getStore().read({ fresh: true });
+    res = db.reservations.find((r) => r.id === id);
+  }
   if (!res) notFound();
   const now = Date.now();
   const canManage = roleAtLeast(user.role, 'responsable');

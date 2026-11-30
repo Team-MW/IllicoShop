@@ -3,6 +3,8 @@ import { Badge } from '@/components/Badge';
 import { Icon } from '@/components/Icon';
 import { SubmitButton } from '@/components/forms';
 import { depositAction, payAction } from '../actions';
+import { KeepLink } from '@/components/KeepLink';
+import { getConfig } from '@/lib/config';
 import { getStore } from '@/lib/db';
 import { computeTotals, currentDeposit, depositView, depositWindowOpensAt, onlinePaymentAmount } from '@/lib/finance';
 import { DEPOSIT_LABEL, DEPOSIT_TONE, METHOD_LABEL, STATUS_LABEL, STATUS_TONE, euro, euroOr } from '@/lib/format';
@@ -24,8 +26,13 @@ const STATUS_HELP: Record<ReservationStatus, string> = {
 
 export default async function SuiviPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
-  const db = (await getStore().read());
-  const res = findByToken(db, sp.token);
+  let db = await getStore().read();
+  let res = findByToken(db, sp.token);
+  if (!res && sp.token) {
+    // Réservation créée à l'instant par une autre instance du serveur : on relit à la source.
+    db = await getStore().read({ fresh: true });
+    res = findByToken(db, sp.token);
+  }
 
   if (!res) {
     return (
@@ -67,8 +74,9 @@ export default async function SuiviPage({ searchParams }: { searchParams: Promis
             <Icon name="check" /> Demande envoyée !
           </p>
           <p className="mt-1 text-sm">
-            <strong>Conservez l’adresse de cette page</strong> (favori ou copie) : c’est votre lien de suivi personnel. Il permet de payer et de suivre votre dossier ; ne le partagez pas.
+            <strong>Conservez votre lien de suivi</strong> : il permet de payer et de suivre votre dossier, et il ne peut pas être retrouvé avec un simple numéro de réservation. Ne le partagez pas.
           </p>
+          <KeepLink url={`${getConfig().publicUrl}/suivi?token=${res.token}`} email={res.customer.email} number={res.number} />
         </div>
       )}
       {sp.erreur && (

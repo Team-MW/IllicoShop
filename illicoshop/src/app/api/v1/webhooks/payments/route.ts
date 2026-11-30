@@ -24,6 +24,6 @@ export async function POST(request: Request) {
     return Response.json({ error: 'JSON invalide.' }, { status: 400 });
   }
   const evt = normalizeStripeEvent(raw);
-  const result = evt ? applyPaymentEvent(evt) : 'ignored';
+  const result = evt ? await applyPaymentEvent(evt) : 'ignored';
   return Response.json({ received: true, result });
 }

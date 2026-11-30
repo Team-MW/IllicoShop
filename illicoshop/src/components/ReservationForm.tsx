@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useActionState, useEffect, useState } from 'react';
 import { createReservationAction } from '@/app/(site)/actions';
 import { IDLE } from '@/lib/action';
-import { FormMessage, SubmitButton } from './forms';
+import { FormMessage, PendingProvider, SubmitButton, useKeepValuesSubmit } from './forms';
 
 const euro = (cents: number) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', minimumFractionDigits: cents % 100 === 0 ? 0 : 2 }).format(cents / 100);
 
@@ -34,7 +34,8 @@ export function ReservationForm({
   depositLabel: string;
   options: OptionChoice[];
 }) {
-  const [state, action] = useActionState(createReservationAction, IDLE);
+  const [state, action, pending] = useActionState(createReservationAction, IDLE);
+  const onSubmit = useKeepValuesSubmit(action);
   const [selected, setSelected] = useState<string[]>([]);
   // Clé d'idempotence : un double clic ou un renvoi ne crée pas deux réservations.
   const [idem, setIdem] = useState('');
@@ -44,7 +45,7 @@ export function ReservationForm({
   const total = rentalCents + options.filter((o) => selected.includes(o.id)).reduce((s, o) => s + optionTotal(o), 0);
 
   return (
-    <form action={action} className="grid gap-8 lg:grid-cols-[1.5fr_1fr]">
+    <form action={action} onSubmit={onSubmit} className="grid gap-8 lg:grid-cols-[1.5fr_1fr]">
       <input type="hidden" name="vehicleId" value={vehicleId} />
       <input type="hidden" name="debut" value={debut} />
       <input type="hidden" name="fin" value={fin} />
@@ -152,7 +153,9 @@ export function ReservationForm({
             </span>
           </label>
           <div className="mt-5 space-y-3">
-            <SubmitButton className="btn btn-primary btn-lg w-full">Envoyer ma demande de réservation</SubmitButton>
+            <PendingProvider pending={pending}>
+              <SubmitButton className="btn btn-primary btn-lg w-full">Envoyer ma demande de réservation</SubmitButton>
+            </PendingProvider>
             <FormMessage state={state} />
           </div>
           <p className="mt-3 text-xs leading-relaxed text-muted">Aucun paiement à cette étape. L’agence valide votre demande, puis vous payez depuis votre lien de suivi.</p>

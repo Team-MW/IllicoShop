@@ -161,6 +161,23 @@ test('webhook : signature vérifiée, événements dédoublonnés et normalisés
   assert.equal(await svc.applyPaymentEvent({ id: 'evt_inconnu', type: 'succeeded', recordId: 'pay_inexistant' }), 'duplicate');
 });
 
+test('route du webhook : attend la fin de l’écriture avant de répondre à Stripe', async () => {
+  process.env.STRIPE_WEBHOOK_SECRET = 'whsec_route_test';
+  const { POST } = await import('../src/app/api/v1/webhooks/payments/route');
+  const res = await book();
+  await svc.startOnlinePayment(res.token);
+  const rec = (await getStore().read()).payments.find((p) => p.reservationId === res.id)!;
+  const payload = JSON.stringify({ id: 'evt_route_1', type: 'payment_intent.succeeded', data: { object: { id: 'pi_route_1', amount_received: 16000, metadata: { recordId: rec.id } } } });
+  const call = (sig: string) => POST(new Request('http://x/api/v1/webhooks/payments', { method: 'POST', body: payload, headers: { 'stripe-signature': sig } }));
+  const sig = signStripePayload(payload, 'whsec_route_test', Math.floor(Date.now() / 1000));
+  assert.equal((await call('t=1,v1=faux')).status, 400);
+  // Le résultat doit être une valeur réelle (« applied »), pas une promesse encore en cours.
+  assert.deepEqual(await (await call(sig)).json(), { received: true, result: 'applied' });
+  assert.equal((await getStore().read()).payments.find((p) => p.id === rec.id)!.status, 'succeeded');
+  assert.deepEqual(await (await call(sig)).json(), { received: true, result: 'duplicate' }); // rejeu par Stripe
+  delete process.env.STRIPE_WEBHOOK_SECRET;
+});
+
 test('paiement reçu après annulation : enregistré, avec une alerte', async () => {
   const res = await book();
   const url = await svc.startOnlinePayment(res.token);

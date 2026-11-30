@@ -1,12 +1,33 @@
 'use client';
 
-import { useActionState, useEffect, useRef } from 'react';
+import { createContext, startTransition, useActionState, useContext, useEffect, useRef } from 'react';
 import { useFormStatus } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { IDLE, type ActionState } from '@/lib/action';
 
+/** Indique aux boutons qu'un envoi est en cours (les formulaires sont envoyés sans rechargement). */
+const PendingContext = createContext(false);
+
+/**
+ * Envoie le formulaire à l'action SANS laisser React le vider ensuite : après un refus
+ * (« véhicule plus disponible », montant invalide…), la saisie de l'utilisateur est conservée.
+ * Sans JavaScript, le formulaire reste envoyé normalement grâce à l'attribut `action`.
+ */
+export function useKeepValuesSubmit(formAction: (fd: FormData) => void) {
+  return (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
+    startTransition(() => formAction(fd));
+  };
+}
+
+export function PendingProvider({ pending, children }: { pending: boolean; children: React.ReactNode }) {
+  return <PendingContext.Provider value={pending}>{children}</PendingContext.Provider>;
+}
+
 export function SubmitButton({ children, className = 'btn btn-dark', confirm }: { children: React.ReactNode; className?: string; confirm?: string }) {
-  const { pending } = useFormStatus();
+  const status = useFormStatus();
+  const pending = useContext(PendingContext) || status.pending;
   return (
     <button
       type="submit"
@@ -42,14 +63,15 @@ export function ActionForm({
   className?: string;
   resetOnSuccess?: boolean;
 }) {
-  const [state, formAction] = useActionState(action, IDLE);
+  const [state, formAction, pending] = useActionState(action, IDLE);
+  const onSubmit = useKeepValuesSubmit(formAction);
   const ref = useRef<HTMLFormElement>(null);
   useEffect(() => {
     if (resetOnSuccess && state.ok && state.ts) ref.current?.reset();
   }, [state, resetOnSuccess]);
   return (
-    <form ref={ref} action={formAction} className={className}>
-      {children}
+    <form ref={ref} action={formAction} onSubmit={onSubmit} className={className}>
+      <PendingProvider pending={pending}>{children}</PendingProvider>
       <FormMessage state={state} />
     </form>
   );
