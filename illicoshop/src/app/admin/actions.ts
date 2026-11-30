@@ -7,7 +7,8 @@ import { currentSessionHash, login, logout, requireUserForAction } from '@/lib/a
 import { parseEuros, parseIntOrNull } from '@/lib/format';
 import * as svc from '@/lib/services';
 import { parseParisInput } from '@/lib/time';
-import { AppError, type DocumentKind, type ReservationStatus, type Role, type User, type VehicleCategory } from '@/lib/types';
+import { clerkEnabled } from '@/lib/config';
+import { AppError, ROLES, type DocumentKind, type ReservationStatus, type Role, type User, type VehicleCategory } from '@/lib/types';
 
 // Chaque action revérifie la session et le rôle minimum côté serveur.
 
@@ -49,6 +50,7 @@ export async function logoutAction(): Promise<void> {
 
 export async function changePasswordAction(_p: ActionState, fd: FormData) {
   return run('chauffeur', async (u) => {
+    if (clerkEnabled()) throw new AppError('Le mot de passe est géré par Clerk.');
     if (String(fd.get('next')) !== String(fd.get('confirm'))) throw new AppError('Les deux mots de passe ne correspondent pas.');
     await svc.changePassword(u.id, String(fd.get('current') ?? ''), String(fd.get('next') ?? ''), await currentSessionHash());
     return 'Mot de passe modifié.';
@@ -321,15 +323,27 @@ export async function optionAction(_p: ActionState, fd: FormData) {
   );
 }
 
+/** Mode Clerk : attribution du rôle d'un compte existant. */
+export async function clerkRoleAction(_p: ActionState, fd: FormData) {
+  return run('admin', async (u) => {
+    if (!clerkEnabled()) throw new AppError('Clerk n’est pas configuré.');
+    const { setClerkRole } = await import('@/lib/clerk-users');
+    const role = ROLES.find((r) => r === str(fd, 'role')) ?? null;
+    await setClerkRole(str(fd, 'userId'), role, u);
+    return role ? 'Rôle attribué.' : 'Accès retiré.';
+  });
+}
+
 export async function createUserAction(_p: ActionState, fd: FormData) {
   return run('admin', async (u) => {
+    if (clerkEnabled()) throw new AppError('Les comptes sont gérés par Clerk.');
     await svc.createUser({ email: str(fd, 'email'), name: str(fd, 'name'), role: str(fd, 'role') as Role, password: String(fd.get('password') ?? '') }, u.email);
     return 'Utilisateur créé.';
   });
 }
 
 export async function updateUserAction(_p: ActionState, fd: FormData) {
-  return run('admin', async (u) => await svc.updateUser(str(fd, 'userId'), { role: str(fd, 'role') as Role, active: on(fd, 'active') }, u));
+  return run('admin', async (u) => clerkEnabled() ? Promise.reject(new AppError('Les comptes sont gérés par Clerk.')) : await svc.updateUser(str(fd, 'userId'), { role: str(fd, 'role') as Role, active: on(fd, 'active') }, u));
 }
 
 export async function driverRequestStatusAction(_p: ActionState, fd: FormData) {

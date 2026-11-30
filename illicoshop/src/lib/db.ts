@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { DEMO_ADMIN, customAdmin, getConfig } from './config';
+import { DEMO_ADMIN, clerkEnabled, customAdmin, getConfig } from './config';
 import { hashPassword } from './password';
 import { defaultSettings, seedOptions, seedVehicles } from './seed';
 import type { Db } from './types';
@@ -326,7 +326,8 @@ export class PostgresStore implements Store {
 function ensureAdmin(db: Db): boolean {
   const cfg = getConfig();
   // Un compte personnalisé (ADMIN_EMAIL / ADMIN_PASSWORD) remplace le compte de démonstration, dans tous les modes.
-  const wanted = customAdmin(cfg) ?? (cfg.mode === 'demo' ? DEMO_ADMIN : null);
+  // Avec Clerk, les comptes vivent chez Clerk : aucun compte local n'est créé, et le compte de démo est supprimé.
+  const wanted = clerkEnabled() ? null : (customAdmin(cfg) ?? (cfg.mode === 'demo' ? DEMO_ADMIN : null));
   let changed = false;
   if (wanted?.email !== DEMO_ADMIN.email && db.users.some((u) => u.email === DEMO_ADMIN.email)) {
     // Le compte de démonstration (identifiants publics) ne doit plus exister, ni ses sessions.

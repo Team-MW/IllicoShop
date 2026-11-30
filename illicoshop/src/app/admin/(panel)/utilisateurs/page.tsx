@@ -1,7 +1,9 @@
 import type { Metadata } from 'next';
 import { Field, PageHeader, Panel } from '@/components/admin';
 import { ActionForm, SubmitButton } from '@/components/forms';
-import { createUserAction, updateUserAction } from '../../actions';
+import { clerkRoleAction, createUserAction, updateUserAction } from '../../actions';
+import { clerkEnabled } from '@/lib/config';
+import { fmtShortDateTime } from '@/lib/time';
 import { requireUser } from '@/lib/auth';
 import { getStore } from '@/lib/db';
 import { ROLE_LABEL } from '@/lib/format';
@@ -21,6 +23,49 @@ const RoleSelect = ({ id, value }: { id: string; value?: string }) => (
 
 export default async function UsersPage() {
   const me = await requireUser('admin');
+  if (clerkEnabled()) {
+    const { listClerkUsers } = await import('@/lib/clerk-users');
+    const rows = await listClerkUsers();
+    return (
+      <>
+        <PageHeader title="Utilisateurs" subtitle="Les comptes sont créés et sécurisés par Clerk. Ici, vous décidez qui a accès à l’espace agence, et avec quel rôle." />
+        <Panel>
+          <p className="mb-5 rounded-xl bg-paper px-4 py-3 text-sm text-muted">
+            Pour ajouter quelqu’un : créez ou invitez son compte depuis le tableau de bord Clerk, puis attribuez-lui un rôle ci-dessous. Un compte sans rôle n’a accès à rien. Rôles : chauffeur &lt; agent &lt; responsable &lt; administrateur.
+          </p>
+          <div className="space-y-4">
+            {rows.map((u) => (
+              <ActionForm key={u.id} action={clerkRoleAction} className="grid items-end gap-3 border-b border-line pb-4 last:border-0 sm:grid-cols-[2fr_1fr_auto]">
+                <input type="hidden" name="userId" value={u.id} />
+                <div className="text-sm">
+                  <p className="font-bold">
+                    {u.name} {u.id === me.id && <span className="font-normal text-muted">(vous)</span>}
+                  </p>
+                  <p className="text-muted">
+                    {u.email} · {u.lastSignInAt ? `dernière connexion le ${fmtShortDateTime(u.lastSignInAt)}` : 'jamais connecté'}
+                  </p>
+                </div>
+                <div>
+                  <label className="label" htmlFor={`role-${u.id}`}>
+                    Rôle
+                  </label>
+                  <select id={`role-${u.id}`} name="role" defaultValue={u.role ?? ''} className="input">
+                    <option value="">Aucun accès</option>
+                    {ROLES.map((r) => (
+                      <option key={r} value={r}>
+                        {ROLE_LABEL[r]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <SubmitButton className="btn btn-outline btn-sm mb-1">Enregistrer</SubmitButton>
+              </ActionForm>
+            ))}
+          </div>
+        </Panel>
+      </>
+    );
+  }
   const users = (await getStore().read()).users;
   return (
     <>

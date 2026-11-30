@@ -4,7 +4,8 @@ import { AdminNav } from '@/components/AdminNav';
 import { Logo } from '@/components/SiteChrome';
 import { logoutAction } from '../actions';
 import { requireUser, roleAtLeast } from '@/lib/auth';
-import { demoAccountActive, getConfig, isHosted, paymentProviderName } from '@/lib/config';
+import { ClerkSignOut } from '@/components/SignOut';
+import { clerkEnabled, demoAccountActive, getConfig, isHosted, paymentProviderName } from '@/lib/config';
 import { getStore } from '@/lib/db';
 import { ROLE_LABEL } from '@/lib/format';
 import type { Role } from '@/lib/types';
@@ -32,6 +33,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
     drivers: db.driverRequests.filter((r) => r.status === 'nouvelle').length,
   };
   const simulated = paymentProviderName() === 'simulation';
+  const clerk = clerkEnabled();
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[16rem_1fr]">
       <aside className="on-dark bg-ink text-white print:hidden lg:sticky lg:top-0 lg:h-dvh lg:overflow-y-auto">
@@ -45,15 +47,21 @@ export default async function PanelLayout({ children }: { children: React.ReactN
             {user.email} · {ROLE_LABEL[user.role]}
           </p>
           <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1">
-            <Link href="/admin/compte" className="hover:text-lime">
-              Mot de passe
-            </Link>
+            {!clerk && (
+              <Link href="/admin/compte" className="hover:text-lime">
+                Mot de passe
+              </Link>
+            )}
             <Link href="/" className="hover:text-lime">
               Voir le site
             </Link>
-            <form action={logoutAction}>
-              <button className="cursor-pointer hover:text-lime">Déconnexion</button>
-            </form>
+            {clerk ? (
+              <ClerkSignOut className="cursor-pointer hover:text-lime">Déconnexion</ClerkSignOut>
+            ) : (
+              <form action={logoutAction}>
+                <button className="cursor-pointer hover:text-lime">Déconnexion</button>
+              </form>
+            )}
           </div>
         </div>
       </aside>

@@ -1,16 +1,31 @@
+import { SignIn } from '@clerk/nextjs';
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { ActionForm, SubmitButton } from '@/components/forms';
 import { Logo } from '@/components/SiteChrome';
 import { loginAction } from '../actions';
-import { getUser } from '@/lib/auth';
-import { DEMO_ADMIN, demoAccountActive } from '@/lib/config';
+import { getAuthState } from '@/lib/auth';
+import { DEMO_ADMIN, clerkEnabled, demoAccountActive } from '@/lib/config';
 
 export const metadata: Metadata = { title: 'Connexion — Espace agence', robots: { index: false, follow: false } };
 
 export default async function LoginPage() {
-  if (await getUser()) redirect('/admin');
+  const { user, pendingEmail } = await getAuthState();
+  if (user) redirect('/admin');
+  if (pendingEmail) redirect('/admin/acces-refuse');
   const demo = demoAccountActive();
+
+  if (clerkEnabled()) {
+    return (
+      <main className="on-dark flex min-h-dvh flex-col items-center justify-center gap-6 bg-ink px-4 py-10">
+        <Logo className="text-white" />
+        {/* Pas d'inscription libre : un compte n'a aucun accès tant qu'un administrateur ne lui a pas attribué de rôle. */}
+        <SignIn routing="hash" forceRedirectUrl="/admin" appearance={{ elements: { footerAction: { display: 'none' } }, variables: { colorPrimary: '#0c1222', borderRadius: '0.75rem' } }} />
+        <p className="max-w-sm text-center text-xs text-white/50">Accès réservé au personnel de l’agence.</p>
+      </main>
+    );
+  }
+
   return (
     <main className="on-dark flex min-h-dvh items-center justify-center bg-ink px-4 py-10">
       <div className="w-full max-w-sm">

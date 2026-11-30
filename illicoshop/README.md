@@ -85,6 +85,21 @@ tests/                     node:test (via tsx)
 - Permissions vérifiées côté serveur à chaque page et à chaque action ; actions sensibles tracées dans le journal d'audit.
 - Jamais de numéro de carte, de CVV ni de photo de carte : au TPE, seuls la référence du ticket et les 4 derniers chiffres sont notés.
 
+## Connexion de l'espace agence : locale ou Clerk
+
+| Configuration | Connexion |
+|---|---|
+| Rien (défaut) | Comptes locaux (e-mail + mot de passe hachés dans la base), gérés dans « Utilisateurs ». |
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` + `CLERK_SECRET_KEY` | **Clerk** : page de connexion, mots de passe et sécurité des comptes gérés par Clerk. Aucun compte local, compte de démo supprimé. |
+
+Avec Clerk :
+
+- le rôle (chauffeur < agent < responsable < administrateur) est rangé dans les métadonnées publiques du compte Clerk, modifiables uniquement côté serveur, et **revérifié à chaque page et à chaque action** ;
+- un compte sans rôle n'a accès à rien (page « Compte en attente ») ;
+- `ADMIN_EMAIL` désigne le premier administrateur : une fois son adresse vérifiée par Clerk, il reçoit le rôle administrateur à sa première connexion, puis attribue les rôles dans « Utilisateurs » ;
+- Clerk n'est chargé que sous `/admin` : le site public n'embarque aucun script de connexion et garde la CSP la plus stricte ;
+- à faire dans le tableau de bord Clerk : fermer les inscriptions publiques (mode restreint), et prévoir un domaine à soi pour une instance de production (impossible sur `*.vercel.app`).
+
 ## Sécurité
 
 Cookie de session `HttpOnly` + `SameSite=Strict` (seul le hachage du jeton est stocké), mots de passe scrypt avec sel, limitation des essais de connexion, CSP avec nonce, `X-Frame-Options`, `nosniff`, `Referrer-Policy: no-referrer` (le jeton de suivi ne fuit pas). Les modifications passent par des Server Actions : POST uniquement, avec contrôle d'origine intégré à Next.js — c'est ce qui remplace l'en-tête `X-CSRF-Token` de l'ancienne API.

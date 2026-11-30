@@ -78,7 +78,27 @@ export function customAdmin(cfg: AppConfig = getConfig()): { email: string; pass
 
 /** true tant que le compte de démonstration (identifiants publics) est celui qui donne accès à l'espace agence. */
 export function demoAccountActive(cfg: AppConfig = getConfig()): boolean {
-  return cfg.mode === 'demo' && !customAdmin(cfg);
+  return cfg.mode === 'demo' && !customAdmin(cfg) && !clerkEnabled();
+}
+
+/**
+ * Connexion de l'espace agence déléguée à Clerk quand ses deux clés sont définies.
+ * Sinon, connexion locale (e-mail + mot de passe stockés dans la base).
+ */
+export function clerkEnabled(): boolean {
+  return !!(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY && process.env.CLERK_SECRET_KEY);
+}
+
+/** Domaine de l'API Clerk, déduit de la clé publique (sert à l'autoriser dans la CSP). */
+export function clerkFrontendHost(): string | null {
+  const m = /^pk_(?:test|live)_(.+)$/.exec(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY ?? '');
+  if (!m) return null;
+  try {
+    const host = atob(m[1]).replace(/\$$/, '');
+    return /^[a-z0-9.-]+$/i.test(host) ? host : null;
+  } catch {
+    return null;
+  }
 }
 
 /** true si le site est exposé sur Internet (et non sur le poste du développeur). */

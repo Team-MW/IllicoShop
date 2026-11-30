@@ -8,6 +8,7 @@ const PREFIX = `test-${Date.now()}`;
 process.env.SUPABASE_STATE_PREFIX = PREFIX;
 process.env.APP_MODE = 'demo';
 delete process.env.STRIPE_SECRET_KEY;
+delete process.env.CLERK_SECRET_KEY; // ce test porte sur le stockage, avec la connexion locale
 
 import { getConfig } from '../src/lib/config';
 import { getStore, storageKind, SupabaseStore } from '../src/lib/db';

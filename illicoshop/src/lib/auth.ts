@@ -2,12 +2,16 @@ import { createHash, randomBytes } from 'node:crypto';
 import { cache } from 'react';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { clerkEnabled, getConfig } from './config';
 import { getStore } from './db';
 import { verifyPassword } from './password';
 import { audit } from './services';
 import { AppError, ROLES, type Role, type User } from './types';
 
-// Sessions : cookie HttpOnly + SameSite=Strict, seul le hachage du jeton est stocké.
+// Deux modes : Clerk (si ses clés sont définies) ou connexion locale ci-dessous.
+// Dans les deux cas, le rôle est vérifié côté serveur à chaque page et à chaque action.
+//
+// Sessions locales : cookie HttpOnly + SameSite=Strict, seul le hachage du jeton est stocké.
 // Les modifications passent par des Server Actions (POST uniquement, contrôle
 // d'origine intégré à Next.js) : c'est l'équivalent du jeton CSRF de l'ancienne API.
 
@@ -21,6 +25,7 @@ export const roleAtLeast = (role: Role, min: Role) => ROLES.indexOf(role) >= ROL
 const attempts = new Map<string, { count: number; resetAt: number }>();
 
 export async function login(email: string, password: string): Promise<void> {
+  if (clerkEnabled()) throw new AppError('La connexion se fait avec Clerk.', 400);
   const key = email.trim().toLowerCase();
   const now = Date.now();
   const a = attempts.get(key);
@@ -49,6 +54,7 @@ export async function login(email: string, password: string): Promise<void> {
 }
 
 export async function logout(): Promise<void> {
+  if (clerkEnabled()) return; // la déconnexion est gérée par Clerk
   const jar = await cookies();
   const token = jar.get(COOKIE)?.value;
   if (token) await getStore().tx((db) => void (db.sessions = db.sessions.filter((s) => s.idHash !== sha(token))));
@@ -60,7 +66,7 @@ export const currentSessionHash = async () => {
   return token ? sha(token) : null;
 };
 
-export const getUser = cache(async (): Promise<User | null> => {
+async function localUser(): Promise<User | null> {
   const hash = await currentSessionHash();
   if (!hash) return null;
   const find = (d: Awaited<ReturnType<ReturnType<typeof getStore>['read']>>) => d.sessions.find((s) => s.idHash === hash && s.expiresAt > Date.now());
@@ -74,12 +80,47 @@ export const getUser = cache(async (): Promise<User | null> => {
   if (!session) return null;
   const user = db.users.find((u) => u.id === session.userId);
   return user && user.active ? user : null;
+}
+
+export interface AuthState {
+  user: User | null;
+  /** Connecté chez Clerk, mais aucun rôle ne lui a encore été attribué : aucun accès. */
+  pendingEmail: string | null;
+}
+
+async function clerkState(): Promise<AuthState> {
+  const { auth, clerkClient, currentUser } = await import('@clerk/nextjs/server');
+  const { userId } = await auth();
+  if (!userId) return { user: null, pendingEmail: null };
+  const cu = await currentUser();
+  if (!cu || cu.banned) return { user: null, pendingEmail: null };
+  const primary = cu.primaryEmailAddress;
+  const email = (primary?.emailAddress ?? '').toLowerCase();
+  // Le rôle est rangé dans les métadonnées « publiques » de Clerk : lisibles, mais modifiables uniquement côté serveur.
+  let role = ROLES.find((r) => r === cu.publicMetadata?.role) ?? null;
+  const bootstrap = getConfig().adminEmail?.toLowerCase();
+  if (role !== 'admin' && bootstrap && email === bootstrap && primary?.verification?.status === 'verified') {
+    // Premier administrateur : l'adresse ADMIN_EMAIL, une fois vérifiée par Clerk, reçoit le rôle administrateur.
+    await (await clerkClient()).users.updateUserMetadata(userId, { publicMetadata: { ...cu.publicMetadata, role: 'admin' } });
+    await getStore().tx((db) => audit(db, email, 'utilisateur.role', email, 'admin (premier administrateur, ADMIN_EMAIL)'));
+    role = 'admin';
+  }
+  if (!role || !email) return { user: null, pendingEmail: email || 'compte sans e-mail' };
+  const name = [cu.firstName, cu.lastName].filter(Boolean).join(' ') || email;
+  return { user: { id: userId, email, name, role, passwordHash: '', salt: '', active: true, createdAt: cu.createdAt }, pendingEmail: null };
+}
+
+export const getAuthState = cache(async (): Promise<AuthState> => {
+  if (clerkEnabled()) return clerkState();
+  return { user: await localUser(), pendingEmail: null };
 });
+
+export const getUser = async (): Promise<User | null> => (await getAuthState()).user;
 
 /** Pour les pages : redirige vers la connexion, ou vers l'accueil admin si le rôle est insuffisant. */
 export async function requireUser(min: Role = 'agent'): Promise<User> {
-  const user = await getUser();
-  if (!user) redirect('/admin/connexion');
+  const { user, pendingEmail } = await getAuthState();
+  if (!user) redirect(pendingEmail ? '/admin/acces-refuse' : '/admin/connexion');
   if (!roleAtLeast(user.role, min)) redirect('/admin/acces-refuse');
   return user;
 }

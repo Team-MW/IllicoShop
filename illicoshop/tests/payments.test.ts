@@ -9,6 +9,8 @@ process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'illico-test-'));
 process.env.APP_MODE = 'demo';
 delete process.env.STRIPE_SECRET_KEY;
 delete process.env.SUPABASE_URL;
+delete process.env.CLERK_SECRET_KEY; // tests hermétiques : connexion locale, sans service externe
+delete process.env.STRIPE_SECRET_KEY;
 
 import { getStore } from '../src/lib/db';
 import * as svc from '../src/lib/services';

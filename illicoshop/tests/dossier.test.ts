@@ -8,6 +8,8 @@ import path from 'node:path';
 process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'illico-dossier-'));
 process.env.APP_MODE = 'demo';
 delete process.env.SUPABASE_URL;
+delete process.env.CLERK_SECRET_KEY; // tests hermétiques : connexion locale, sans service externe
+delete process.env.STRIPE_SECRET_KEY;
 
 import { getStore, PostgresStore } from '../src/lib/db';
 import { getFile, sniffMime } from '../src/lib/files';
