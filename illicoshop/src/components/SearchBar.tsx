@@ -29,6 +29,7 @@ export function SearchBar({
   submitLabel = 'Voir les véhicules',
   hidden = {},
   stacked = false,
+  trailers = false,
 }: {
   debut: string;
   fin: string;
@@ -39,6 +40,8 @@ export function SearchBar({
   submitLabel?: string;
   hidden?: Record<string, string>;
   stacked?: boolean;
+  /** Affiche l'onglet « Remorques » (uniquement s'il y en a à louer). */
+  trailers?: boolean;
 }) {
   const [tab, setTab] = useState<Tab>('utilitaires');
   const [sd, setSd] = useState(debut.slice(0, 10));
@@ -53,14 +56,16 @@ export function SearchBar({
   return (
     <div className="text-ink">
       {tabs && (
-        <div className="mb-3 grid grid-cols-3 gap-1 sm:flex sm:gap-1.5" role="tablist" aria-label="Type de location">
+        <div className={`mb-3 grid gap-1 sm:flex sm:gap-1.5 ${trailers ? 'grid-cols-3' : 'grid-cols-2'}`} role="tablist" aria-label="Type de location">
           {(
             [
               ['utilitaires', 'Utilitaires', 'truck'],
               ['remorques', 'Remorques', 'box'],
               ['chauffeur', 'Chauffeur', 'users'],
             ] as const
-          ).map(([id, label, icon]) => (
+          )
+            .filter(([id]) => id !== 'remorques' || trailers)
+            .map(([id, label, icon]) => (
             <button
               key={id}
               type="button"

@@ -76,7 +76,7 @@ export default async function HomePage() {
 
       <section className="container-page relative z-10 -mt-20" aria-label="Rechercher un véhicule">
         <div className="card p-4 sm:p-5">
-          <SearchBar tabs debut={def.debut} fin={def.fin} minDate={todayParis(now)} agencyLabel={agencyLabel(db)} />
+          <SearchBar tabs trailers={db.vehicles.some((v) => v.status === 'publie' && v.category === 'remorque')} debut={def.debut} fin={def.fin} minDate={todayParis(now)} agencyLabel={agencyLabel(db)} />
           {!a.hours && <p className="mt-3 text-xs text-muted">Horaires de retrait et de retour à confirmer avec l’agence.</p>}
         </div>
       </section>

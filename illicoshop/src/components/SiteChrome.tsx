@@ -26,13 +26,15 @@ export function Logo({ className = '' }: { className?: string }) {
   );
 }
 
-export function Header() {
+export function Header({ trailers = false }: { trailers?: boolean }) {
+  // Le lien « Remorques » n'apparaît que s'il y a réellement des remorques à louer.
+  const nav = NAV.filter((n) => n.href !== '/remorques' || trailers);
   return (
     <header className="on-dark sticky top-0 z-40 border-b border-ink-line bg-ink text-white">
       <div className="container-page flex h-16 items-center justify-between gap-6">
         <Logo />
         <nav className="hidden items-center gap-7 text-sm font-medium text-white/80 lg:flex" aria-label="Navigation principale">
-          {NAV.map((n) => (
+          {nav.map((n) => (
             <Link key={n.href} href={n.href} className="transition hover:text-lime">
               {n.label}
             </Link>
@@ -48,7 +50,7 @@ export function Header() {
               <Icon name="x" className="hidden size-5 group-open:block" />
             </summary>
             <nav className="absolute inset-x-0 top-16 flex flex-col border-b border-ink-line bg-ink px-2 pt-1 pb-3 shadow-2xl" aria-label="Navigation mobile">
-              {[...NAV, { href: '/suivi', label: 'Suivre ma réservation' }].map((n) => (
+              {[...nav, { href: '/suivi', label: 'Suivre ma réservation' }].map((n) => (
                 <Link key={n.href} href={n.href} className="rounded-xl px-4 py-3.5 text-base font-medium hover:bg-white/10">
                   {n.label}
                 </Link>
