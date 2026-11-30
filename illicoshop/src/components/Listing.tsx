@@ -1,0 +1,83 @@
+import Link from 'next/link';
+import { SearchBar } from './SearchBar';
+import { VehicleCard } from './VehicleCard';
+import { getStore } from '@/lib/db';
+import { CATEGORY_LABEL } from '@/lib/format';
+import { periodQuery, readPeriod, todayParis } from '@/lib/period';
+import { offerFor } from '@/lib/site';
+import { fmtDateTime } from '@/lib/time';
+import type { VehicleCategory } from '@/lib/types';
+
+/** Page de résultats commune aux utilitaires et aux remorques. Seuls les véhicules publiés apparaissent. */
+export function Listing({
+  sp,
+  path,
+  title,
+  categories,
+  emptyText,
+}: {
+  sp: Record<string, string | string[] | undefined>;
+  path: string;
+  title: string;
+  categories: VehicleCategory[];
+  emptyText: string;
+}) {
+  const db = getStore().read();
+  const period = readPeriod(sp);
+  const cat = categories.find((c) => c === sp.cat) ?? null;
+  const q = periodQuery(period);
+  const vehicles = db.vehicles
+    .filter((v) => v.status === 'publie' && categories.includes(v.category) && (!cat || v.category === cat))
+    .map((v) => ({ v, ...offerFor(db, v, period) }))
+    .sort((a, b) => Number(b.available ?? true) - Number(a.available ?? true));
+  const filters: [string, string][] = [['', 'Tous'], ...categories.map((c) => [c, CATEGORY_LABEL[c]] as [string, string])];
+
+  return (
+    <>
+      <section className="on-dark bg-ink pt-10 pb-24 text-white">
+        <div className="container-page">
+          <h1 className="text-3xl font-extrabold sm:text-4xl">{title}</h1>
+          {!period.error && (
+            <p className="mt-2 text-sm text-white/60">
+              Du {fmtDateTime(period.startUtc!)} au {fmtDateTime(period.endUtc!)}
+              {!period.chosen && ' (dates proposées par défaut)'}
+            </p>
+          )}
+        </div>
+      </section>
+      <div className="container-page -mt-14">
+        <div className="card p-4">
+          <SearchBar debut={period.debut} fin={period.fin} minDate={todayParis()} action={path} submitLabel="Mettre à jour" hidden={cat ? { cat } : {}} />
+        </div>
+        {period.error && (
+          <p role="alert" className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-800">
+            {period.error}
+          </p>
+        )}
+        {categories.length > 1 && (
+          <nav className="mt-8 flex flex-wrap gap-2" aria-label="Filtrer par catégorie">
+            {filters.map(([id, label]) => (
+              <Link key={id} href={`${path}?${q}${id ? `&cat=${id}` : ''}`} aria-current={(cat ?? '') === id ? 'true' : undefined} className={`btn btn-sm ${(cat ?? '') === id ? 'btn-dark' : 'btn-outline'}`}>
+                {label}
+              </Link>
+            ))}
+          </nav>
+        )}
+        {vehicles.length ? (
+          <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {vehicles.map(({ v, available, quote }) => (
+              <VehicleCard key={v.id} vehicle={v} available={available} quote={quote} href={`/vehicule/${v.id}?${q}`} />
+            ))}
+          </div>
+        ) : (
+          <div className="card mt-8 p-10 text-center">
+            <p className="mx-auto max-w-md text-muted">{emptyText}</p>
+            <Link href="/agence" className="btn btn-outline mt-5">
+              Contacter l’agence
+            </Link>
+          </div>
+        )}
+      </div>
+    </>
+  );
+}

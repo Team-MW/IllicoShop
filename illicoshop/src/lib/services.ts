@@ -1,0 +1,965 @@
+import { randomBytes } from 'node:crypto';
+import { findConflicts } from './availability';
+import { getConfig } from './config';
+import { getStore, newId } from './db';
+import {
+  computeTotals,
+  currentDeposit,
+  departureBlockers,
+  depositView,
+  depositWindowOpensAt,
+  isDepositActive,
+  onlinePaymentAmount,
+} from './finance';
+import { hashPassword, verifyPassword } from './password';
+import { getProvider, ProviderError, type PaymentEvent } from './payments';
+import { computeQuote } from './pricing';
+import { DAY, HOUR, fmtDateTime, parisYear } from './time';
+import {
+  AppError,
+  ROLES,
+  type Alert,
+  type Customer,
+  type Db,
+  type DepositRecord,
+  type PaymentRecord,
+  type Photo,
+  type RentalOption,
+  type Reservation,
+  type ReservationStatus,
+  type Role,
+  type Settings,
+  type User,
+  type Vehicle,
+  type VehicleCategory,
+} from './types';
+
+// Toute la logique métier passe par ce fichier. Les permissions sont vérifiées
+// par l'appelant (actions serveur) ; chaque action sensible est tracée dans l'audit.
+
+const MAX_RENTAL_DAYS = 60;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+export function audit(db: Db, actor: string, action: string, target: string, detail = ''): void {
+  db.audit.push({ id: newId('aud'), at: Date.now(), userEmail: actor, action, target, detail });
+  if (db.audit.length > 5000) db.audit.splice(0, db.audit.length - 5000);
+}
+
+function alert(db: Db, type: Alert['type'], reservationId: string, message: string): void {
+  if (db.alerts.some((a) => a.type === type && a.reservationId === reservationId && !a.resolvedAt)) return;
+  db.alerts.push({ id: newId('alt'), type, reservationId, message, createdAt: Date.now(), resolvedAt: null, resolvedBy: null });
+}
+
+const euros = (cents: number) => `${(cents / 100).toFixed(2).replace('.', ',')} €`;
+
+function getRes(db: Db, id: string): Reservation {
+  const r = db.reservations.find((x) => x.id === id);
+  if (!r) throw new AppError('Réservation introuvable.', 404);
+  return r;
+}
+
+export function findByToken(db: Db, token: string | null | undefined): Reservation | null {
+  if (!token || !/^[a-f0-9]{48}$/.test(token)) return null;
+  return db.reservations.find((r) => r.token === token) ?? null;
+}
+
+// ───────────────────────── Réservations ─────────────────────────
+
+export function validatePeriod(startUtc: number | null, endUtc: number | null, now: number, allowPastHours = 0): string | null {
+  if (startUtc === null || endUtc === null) return 'Date ou heure invalide (cette heure n’existe peut-être pas ce jour-là).';
+  if (endUtc <= startUtc) return 'Le retour doit être après le départ.';
+  if (startUtc < now - allowPastHours * HOUR) return 'Le départ ne peut pas être dans le passé.';
+  if (endUtc - startUtc > MAX_RENTAL_DAYS * DAY) return `La durée maximale est de ${MAX_RENTAL_DAYS} jours. Contactez l’agence pour une location plus longue.`;
+  return null;
+}
+
+export function validateCustomer(c: Customer, requireLicense: boolean): string | null {
+  if (c.name.length < 2 || c.name.length > 120) return 'Indiquez votre nom complet.';
+  if (!EMAIL_RE.test(c.email) || c.email.length > 200) return 'Adresse e-mail invalide.';
+  if (c.phone.replace(/\D/g, '').length < 8 || c.phone.length > 30) return 'Numéro de téléphone invalide.';
+  if (requireLicense && c.licenseNumber.length < 4) return 'Indiquez votre numéro de permis.';
+  if (c.licenseNumber.length > 40) return 'Numéro de permis invalide.';
+  return null;
+}
+
+export interface CreateReservationInput {
+  vehicleId: string;
+  startUtc: number | null;
+  endUtc: number | null;
+  optionIds: string[];
+  customer: Customer;
+  idempotencyKey: string | null;
+  source: 'web' | 'agence';
+  actor: string;
+}
+
+export function createReservation(input: CreateReservationInput): Reservation {
+  return getStore().tx((db) => {
+    const key = input.idempotencyKey && /^[\w-]{8,80}$/.test(input.idempotencyKey) ? input.idempotencyKey : null;
+    if (key && db.idempotency[key]) {
+      const existing = db.reservations.find((r) => r.id === db.idempotency[key]);
+      if (existing) return existing; // double clic : même réservation
+    }
+    const now = Date.now();
+    const vehicle = db.vehicles.find((v) => v.id === input.vehicleId);
+    if (!vehicle || vehicle.status !== 'publie') throw new AppError('Ce véhicule n’est pas réservable.', 404);
+    const periodError = validatePeriod(input.startUtc, input.endUtc, now, input.source === 'agence' ? 12 : 0);
+    if (periodError) throw new AppError(periodError);
+    const startUtc = input.startUtc!;
+    const endUtc = input.endUtc!;
+    const customer: Customer = {
+      name: input.customer.name.trim(),
+      email: input.customer.email.trim().toLowerCase(),
+      phone: input.customer.phone.trim(),
+      licenseNumber: input.customer.licenseNumber.trim(),
+    };
+    const customerError = validateCustomer(customer, input.source === 'web');
+    if (customerError) throw new AppError(customerError);
+    const options: RentalOption[] = [...new Set(input.optionIds)].map((id) => {
+      const o = db.options.find((x) => x.id === id);
+      if (!o || !o.active || o.priceCents === null) throw new AppError('Option indisponible.');
+      return o;
+    });
+    // Revérification atomique de la disponibilité juste avant l'écriture.
+    const conflicts = findConflicts({
+      vehicleId: vehicle.id,
+      startUtc,
+      endUtc,
+      prepMinutes: db.settings.prepMinutes,
+      reservations: db.reservations,
+      blocks: db.blocks,
+    });
+    if (conflicts.length) throw new AppError('Ce véhicule n’est plus disponible sur ces dates.', 409);
+
+    const quote = computeQuote(vehicle, startUtc, endUtc, options);
+    const year = parisYear(now);
+    const n = (db.counters[`res-${year}`] ?? 0) + 1;
+    db.counters[`res-${year}`] = n;
+    const status: ReservationStatus = input.source === 'agence' ? 'confirmee' : 'attente_validation';
+    const res: Reservation = {
+      id: newId('res'),
+      number: `IS-${year}-${String(n).padStart(4, '0')}`,
+      token: randomBytes(24).toString('hex'),
+      vehicleId: vehicle.id,
+      vehicleName: vehicle.name,
+      startUtc,
+      endUtc,
+      status,
+      customer,
+      quote,
+      depositCents: vehicle.depositCents,
+      source: input.source,
+      createdAt: now,
+      dossier: { licenseChecked: false, idChecked: false, verifiedAt: null, verifiedBy: null },
+      departure: null,
+      return: null,
+      closedAt: null,
+      history: [{ at: now, status, by: input.actor, note: null }],
+    };
+    db.reservations.push(res);
+    if (key) db.idempotency[key] = res.id;
+    audit(db, input.actor, 'reservation.creation', res.number, `${vehicle.id} · ${fmtDateTime(startUtc)} → ${fmtDateTime(endUtc)} · ${euros(quote.totalCents)}`);
+    return res;
+  });
+}
+
+const MANUAL_TRANSITIONS: Partial<Record<ReservationStatus, ReservationStatus[]>> = {
+  attente_validation: ['confirmee', 'refusee', 'annulee'],
+  confirmee: ['annulee'],
+};
+
+export function allowedTransitions(status: ReservationStatus): ReservationStatus[] {
+  return MANUAL_TRANSITIONS[status] ?? [];
+}
+
+function pushStatus(res: Reservation, status: ReservationStatus, by: string, note: string | null = null) {
+  res.status = status;
+  res.history.push({ at: Date.now(), status, by, note });
+}
+
+export function setReservationStatus(id: string, to: ReservationStatus, actor: string, note: string | null = null): void {
+  getStore().tx((db) => {
+    const res = getRes(db, id);
+    if (!allowedTransitions(res.status).includes(to)) throw new AppError('Changement de statut non autorisé.');
+    pushStatus(res, to, actor, note);
+    if (to === 'refusee' || to === 'annulee') {
+      const t = computeTotals(res, db.payments);
+      if (t.netCents > 0) alert(db, 'remboursement_a_faire', res.id, `${res.number} : ${euros(t.netCents)} encaissés à rembourser après ${to === 'refusee' ? 'refus' : 'annulation'}.`);
+      const dep = currentDeposit(res, db.deposits);
+      if (dep && (dep.status === 'requested' || dep.status === 'pending')) {
+        dep.status = 'canceled';
+        dep.updatedAt = Date.now();
+      } else if (dep && dep.status === 'authorized') {
+        alert(db, 'caution_apres_annulation', res.id, `${res.number} : une empreinte de caution est encore active, à libérer.`);
+      }
+    }
+    audit(db, actor, 'reservation.statut', res.number, `→ ${to}${note ? ` (${note})` : ''}`);
+  });
+}
+
+// ───────────────────────── Paiement en ligne ─────────────────────────
+
+function returnUrl(token: string, recordId: string): string {
+  return `${getConfig().publicUrl}/paiement?token=${token}&rec=${recordId}`;
+}
+
+/** Crée une session de paiement hébergée et renvoie l'URL où envoyer le client. */
+export async function startOnlinePayment(token: string): Promise<string> {
+  const provider = getProvider();
+  const prepared = getStore().tx((db) => {
+    const res = findByToken(db, token);
+    if (!res) throw new AppError('Réservation introuvable.', 404);
+    const amountCents = onlinePaymentAmount(res, db.payments, db.settings);
+    if (amountCents <= 0) throw new AppError('Aucun paiement en ligne n’est attendu pour cette réservation.');
+    const now = Date.now();
+    const rec: PaymentRecord = {
+      id: newId('pay'),
+      reservationId: res.id,
+      kind: 'payment',
+      method: provider.name,
+      amountCents,
+      status: 'pending',
+      providerSessionId: null,
+      providerPaymentIntentId: null,
+      providerRefundId: null,
+      tpeRef: null,
+      last4: null,
+      reconciled: true,
+      refundOf: null,
+      note: null,
+      by: 'client',
+      createdAt: now,
+      updatedAt: now,
+    };
+    db.payments.push(rec);
+    return { recordId: rec.id, amountCents, number: res.number, email: res.customer.email };
+  });
+  const session = await provider.createCheckout({
+    kind: 'payment',
+    recordId: prepared.recordId,
+    amountCents: prepared.amountCents,
+    label: `Location ${prepared.number}`,
+    customerEmail: prepared.email,
+    returnUrl: returnUrl(token, prepared.recordId),
+  });
+  getStore().tx((db) => {
+    const rec = db.payments.find((p) => p.id === prepared.recordId);
+    if (rec) rec.providerSessionId = session.sessionId;
+  });
+  return session.url;
+}
+
+/** Crée la session d'empreinte bancaire (capture manuelle) pour une caution demandée. */
+export async function startDepositCheckout(token: string): Promise<string> {
+  const provider = getProvider();
+  const prepared = getStore().tx((db) => {
+    const res = findByToken(db, token);
+    if (!res) throw new AppError('Réservation introuvable.', 404);
+    const dep = currentDeposit(res, db.deposits);
+    if (!dep || (dep.status !== 'requested' && dep.status !== 'pending') || dep.method === 'tpe') {
+      throw new AppError('Aucune caution n’est demandée pour cette réservation.');
+    }
+    if (!['attente_validation', 'confirmee'].includes(res.status)) throw new AppError('Cette réservation n’accepte plus de caution.');
+    const now = Date.now();
+    if (now < depositWindowOpensAt(res, db.settings)) {
+      throw new AppError(`La caution pourra être déposée à partir du ${fmtDateTime(depositWindowOpensAt(res, db.settings))}.`);
+    }
+    // Une nouvelle tentative remplace la précédente : identifiant neuf, donc nouvelle session.
+    if (dep.status === 'pending') {
+      dep.status = 'canceled';
+      dep.updatedAt = now;
+      const next: DepositRecord = { ...dep, id: newId('dep'), status: 'pending', providerSessionId: null, providerPaymentIntentId: null, createdAt: now, updatedAt: now };
+      db.deposits.push(next);
+      return { recordId: next.id, amountCents: next.amountCents, number: res.number, email: res.customer.email };
+    }
+    dep.status = 'pending';
+    dep.method = provider.name;
+    dep.updatedAt = now;
+    return { recordId: dep.id, amountCents: dep.amountCents, number: res.number, email: res.customer.email };
+  });
+  const session = await provider.createCheckout({
+    kind: 'deposit',
+    recordId: prepared.recordId,
+    amountCents: prepared.amountCents,
+    label: `Caution (empreinte non débitée) — ${prepared.number}`,
+    customerEmail: prepared.email,
+    returnUrl: returnUrl(token, prepared.recordId),
+  });
+  getStore().tx((db) => {
+    const dep = db.deposits.find((d) => d.id === prepared.recordId);
+    if (dep) dep.providerSessionId = session.sessionId;
+  });
+  return session.url;
+}
+
+/**
+ * Point unique d'application des événements de paiement (webhook Stripe,
+ * simulation, synchronisation manuelle). Dédoublonné par identifiant.
+ */
+export function applyPaymentEvent(evt: PaymentEvent): 'applied' | 'duplicate' | 'ignored' {
+  return getStore().tx((db) => {
+    if (db.processedEvents.includes(evt.id)) return 'duplicate';
+    db.processedEvents.push(evt.id);
+    if (db.processedEvents.length > 5000) db.processedEvents.splice(0, db.processedEvents.length - 5000);
+    const now = Date.now();
+    const match = (r: { id: string; providerSessionId: string | null; providerPaymentIntentId: string | null }) =>
+      (!!evt.recordId && r.id === evt.recordId) ||
+      (!!evt.sessionId && r.providerSessionId === evt.sessionId) ||
+      (!!evt.paymentIntentId && r.providerPaymentIntentId === evt.paymentIntentId);
+    const pay = db.payments.find((p) => p.kind === 'payment' && match(p));
+    const dep = pay ? undefined : db.deposits.find(match);
+
+    if (pay) {
+      const res = getRes(db, pay.reservationId);
+      if (evt.paymentIntentId) pay.providerPaymentIntentId = evt.paymentIntentId;
+      if (evt.sessionId && !pay.providerSessionId) pay.providerSessionId = evt.sessionId;
+      pay.updatedAt = now;
+      switch (evt.type) {
+        case 'succeeded': {
+          if (pay.status === 'succeeded') return 'ignored';
+          pay.status = 'succeeded';
+          if (typeof evt.amountCents === 'number' && evt.amountCents > 0) pay.amountCents = evt.amountCents;
+          audit(db, 'prestataire', 'paiement.recu', res.number, `${euros(pay.amountCents)} (${pay.method})`);
+          // Un paiement arrivé après annulation n'est jamais perdu en silence.
+          if (res.status === 'annulee' || res.status === 'refusee') {
+            alert(db, 'paiement_apres_annulation', res.id, `${res.number} : paiement de ${euros(pay.amountCents)} reçu après annulation, à rembourser.`);
+          }
+          const t = computeTotals(res, db.payments);
+          if (t.paidGrossCents > t.totalCents) {
+            alert(db, 'ecart_prestataire', res.id, `${res.number} : trop-perçu de ${euros(t.paidGrossCents - t.totalCents)}, à rembourser.`);
+          }
+          return 'applied';
+        }
+        case 'failed':
+          if (pay.status === 'pending') pay.status = 'failed';
+          return 'applied';
+        case 'expired':
+        case 'canceled':
+          if (pay.status === 'pending' || pay.status === 'failed') pay.status = 'canceled';
+          return 'applied';
+        case 'refunded': {
+          // Remboursement fait hors de l'application (tableau de bord Stripe) : on aligne nos écritures.
+          const known = db.payments.filter((p) => p.kind === 'refund' && p.refundOf === pay.id && (p.status === 'succeeded' || p.status === 'pending')).reduce((s, p) => s + p.amountCents, 0);
+          const missing = (evt.amountCents ?? 0) - known;
+          if (missing > 0) {
+            db.payments.push({
+              ...pay,
+              id: newId('pay'),
+              kind: 'refund',
+              amountCents: missing,
+              status: 'succeeded',
+              providerSessionId: null,
+              providerRefundId: null,
+              refundOf: pay.id,
+              note: 'Remboursement constaté chez le prestataire',
+              by: 'prestataire',
+              createdAt: now,
+              updatedAt: now,
+            });
+            audit(db, 'prestataire', 'paiement.remboursement', res.number, `${euros(missing)} (constaté chez le prestataire)`);
+          }
+          return 'applied';
+        }
+        default:
+          return 'ignored';
+      }
+    }
+
+    if (dep) {
+      const res = getRes(db, dep.reservationId);
+      if (evt.paymentIntentId) dep.providerPaymentIntentId = evt.paymentIntentId;
+      if (evt.sessionId && !dep.providerSessionId) dep.providerSessionId = evt.sessionId;
+      dep.updatedAt = now;
+      switch (evt.type) {
+        case 'authorized':
+          if (dep.status !== 'pending' && dep.status !== 'requested' && dep.status !== 'failed') return 'ignored';
+          dep.status = 'authorized';
+          dep.authorizedAt = now;
+          dep.expiresAt = now + db.settings.depositAuthValidityDays * DAY;
+          audit(db, 'prestataire', 'caution.autorisee', res.number, euros(dep.amountCents));
+          if (res.status === 'annulee' || res.status === 'refusee') {
+            alert(db, 'caution_apres_annulation', res.id, `${res.number} : empreinte de caution autorisée après annulation, à libérer.`);
+          }
+          return 'applied';
+        case 'succeeded': // l'empreinte a été encaissée
+          if (dep.status === 'captured') return 'ignored';
+          dep.status = 'captured';
+          dep.capturedCents = evt.amountCents ?? dep.amountCents;
+          return 'applied';
+        case 'failed':
+          if (dep.status === 'pending') dep.status = 'failed';
+          return 'applied';
+        case 'expired':
+          if (dep.status === 'pending') dep.status = 'requested'; // le client pourra réessayer
+          return 'applied';
+        case 'canceled':
+          if (dep.status === 'authorized') dep.status = 'released';
+          else if (dep.status === 'pending') dep.status = 'canceled';
+          return 'applied';
+        default:
+          return 'ignored';
+      }
+    }
+    return 'ignored';
+  });
+}
+
+/** Résultat choisi sur la page de simulation (démo uniquement). */
+export function completeSimulation(sessionId: string, outcome: 'success' | 'refused' | 'canceled'): string {
+  if (getProvider().name !== 'simulation') throw new AppError('Simulation indisponible.', 404);
+  const sim = getStore().tx((db) => {
+    const s = db.simSessions.find((x) => x.id === sessionId);
+    if (!s) throw new AppError('Session de simulation introuvable.', 404);
+    if (s.status !== 'open') return { ...s, already: true };
+    s.status = 'done';
+    return { ...s, already: false };
+  });
+  if (!sim.already) {
+    const type = outcome === 'success' ? (sim.kind === 'deposit' ? 'authorized' : 'succeeded') : outcome === 'refused' ? 'failed' : 'expired';
+    applyPaymentEvent({ id: `sim:${sim.id}:${outcome}`, type, recordId: sim.recordId, sessionId: sim.id, paymentIntentId: `simpi_${sim.id}`, amountCents: sim.amountCents });
+  }
+  return sim.returnUrl;
+}
+
+/** Interroge le prestataire pour un enregistrement en attente (webhook manqué). */
+export async function syncRecord(recordId: string): Promise<boolean> {
+  const db = getStore().read();
+  const pay = db.payments.find((p) => p.id === recordId);
+  const dep = db.deposits.find((d) => d.id === recordId);
+  const rec = pay ?? dep;
+  if (!rec || rec.status !== 'pending' || !rec.providerSessionId) return false;
+  const evt = await getProvider().syncSession(rec.providerSessionId, pay ? 'payment' : 'deposit');
+  if (!evt) return false;
+  return applyPaymentEvent(evt) === 'applied';
+}
+
+export async function syncAllPending(actor: string): Promise<number> {
+  const db = getStore().read();
+  const ids = [...db.payments, ...db.deposits].filter((r) => r.status === 'pending' && r.providerSessionId).map((r) => r.id);
+  let updated = 0;
+  for (const id of ids) if (await syncRecord(id)) updated++;
+  getStore().tx((d) => audit(d, actor, 'paiement.synchronisation', 'prestataire', `${ids.length} en attente, ${updated} mis à jour`));
+  return updated;
+}
+
+// ───────────────────────── Paiements en agence ─────────────────────────
+
+function assertTpeRef(db: Db, tpeRef: string, last4: string) {
+  if (!/^[\w./-]{3,40}$/.test(tpeRef)) throw new AppError('Référence du ticket TPE invalide (3 à 40 caractères, sans espace).');
+  // Seuls les 4 derniers chiffres sont notés : jamais le numéro complet.
+  if (last4 && !/^\d{4}$/.test(last4)) throw new AppError('Indiquez uniquement les 4 derniers chiffres de la carte.');
+  const taken = db.payments.some((p) => p.tpeRef === tpeRef) || db.deposits.some((d) => d.tpeRef === tpeRef);
+  if (taken) throw new AppError('Cette référence de ticket TPE est déjà enregistrée.', 409);
+}
+
+export function recordTpePayment(resId: string, input: { amountCents: number; tpeRef: string; last4: string }, actor: string): void {
+  getStore().tx((db) => {
+    const res = getRes(db, resId);
+    if (['refusee', 'annulee', 'cloturee'].includes(res.status)) throw new AppError('Cette réservation n’accepte plus de paiement.');
+    const t = computeTotals(res, db.payments);
+    if (!Number.isInteger(input.amountCents) || input.amountCents <= 0) throw new AppError('Montant invalide.');
+    if (input.amountCents > t.dueCents) throw new AppError(`Le montant dépasse le reste dû (${euros(t.dueCents)}).`);
+    assertTpeRef(db, input.tpeRef, input.last4);
+    const now = Date.now();
+    db.payments.push({
+      id: newId('pay'),
+      reservationId: res.id,
+      kind: 'payment',
+      method: 'tpe',
+      amountCents: input.amountCents,
+      status: 'succeeded',
+      providerSessionId: null,
+      providerPaymentIntentId: null,
+      providerRefundId: null,
+      tpeRef: input.tpeRef,
+      last4: input.last4 || null,
+      reconciled: false,
+      refundOf: null,
+      note: null,
+      by: actor,
+      createdAt: now,
+      updatedAt: now,
+    });
+    audit(db, actor, 'paiement.tpe', res.number, `${euros(input.amountCents)} · ticket ${input.tpeRef}`);
+  });
+}
+
+export async function refundPayment(resId: string, input: { paymentId: string; amountCents: number; note: string }, actor: string): Promise<void> {
+  const provider = getProvider();
+  const prepared = getStore().tx((db) => {
+    const res = getRes(db, resId);
+    const pay = db.payments.find((p) => p.id === input.paymentId && p.reservationId === res.id && p.kind === 'payment' && p.status === 'succeeded');
+    if (!pay) throw new AppError('Paiement introuvable.');
+    const already = db.payments.filter((p) => p.kind === 'refund' && p.refundOf === pay.id && p.status !== 'failed' && p.status !== 'canceled').reduce((s, p) => s + p.amountCents, 0);
+    if (!Number.isInteger(input.amountCents) || input.amountCents <= 0) throw new AppError('Montant invalide.');
+    if (input.amountCents > pay.amountCents - already) throw new AppError(`Le remboursement dépasse le montant remboursable (${euros(pay.amountCents - already)}).`);
+    const online = pay.method === 'stripe' || pay.method === 'simulation';
+    if (!online && input.note.trim().length < 3) throw new AppError('Pour un remboursement manuel, indiquez comment il a été effectué.');
+    const now = Date.now();
+    const rec: PaymentRecord = {
+      id: newId('pay'),
+      reservationId: res.id,
+      kind: 'refund',
+      method: online ? pay.method : 'manuel',
+      amountCents: input.amountCents,
+      status: online ? 'pending' : 'succeeded',
+      providerSessionId: null,
+      providerPaymentIntentId: pay.providerPaymentIntentId,
+      providerRefundId: null,
+      tpeRef: null,
+      last4: null,
+      reconciled: online,
+      refundOf: pay.id,
+      note: input.note.trim() || null,
+      by: actor,
+      createdAt: now,
+      updatedAt: now,
+    };
+    db.payments.push(rec);
+    if (!online) audit(db, actor, 'paiement.remboursement', res.number, `${euros(rec.amountCents)} (manuel : ${rec.note})`);
+    return { online, refundId: rec.id, pi: pay.providerPaymentIntentId, number: res.number };
+  });
+  if (!prepared.online) return;
+  try {
+    const out = await provider.refund(prepared.pi, input.amountCents, `refund-${prepared.refundId}`);
+    getStore().tx((db) => {
+      const rec = db.payments.find((p) => p.id === prepared.refundId)!;
+      rec.status = 'succeeded';
+      rec.providerRefundId = out.refundId;
+      rec.updatedAt = Date.now();
+      audit(db, actor, 'paiement.remboursement', prepared.number, `${euros(rec.amountCents)} (${rec.method})`);
+    });
+  } catch (e) {
+    getStore().tx((db) => {
+      const rec = db.payments.find((p) => p.id === prepared.refundId)!;
+      rec.status = 'failed';
+      rec.updatedAt = Date.now();
+    });
+    throw e;
+  }
+}
+
+export function reconcileRecord(recordId: string, actor: string): void {
+  getStore().tx((db) => {
+    const rec = db.payments.find((p) => p.id === recordId) ?? db.deposits.find((d) => d.id === recordId);
+    if (!rec) throw new AppError('Écriture introuvable.', 404);
+    rec.reconciled = true;
+    rec.updatedAt = Date.now();
+    audit(db, actor, 'paiement.rapprochement', getRes(db, rec.reservationId).number, rec.tpeRef ?? rec.id);
+  });
+}
+
+export function resolveAlert(alertId: string, actor: string): void {
+  getStore().tx((db) => {
+    const a = db.alerts.find((x) => x.id === alertId);
+    if (!a) throw new AppError('Alerte introuvable.', 404);
+    a.resolvedAt = Date.now();
+    a.resolvedBy = actor;
+    audit(db, actor, 'alerte.resolue', getRes(db, a.reservationId).number, a.message);
+  });
+}
+
+// ───────────────────────── Caution ─────────────────────────
+
+function resolveDepositAmount(res: Reservation, amountCents: number | null): number {
+  if (amountCents !== null) {
+    if (!Number.isInteger(amountCents) || amountCents <= 0) throw new AppError('Montant de caution invalide.');
+    res.depositCents = amountCents;
+  }
+  // Une caution inconnue n'est jamais remplacée par 0.
+  if (res.depositCents === null) throw new AppError('Montant de la caution à confirmer : renseignez-le pour continuer.');
+  if (res.depositCents <= 0) throw new AppError('Aucune caution n’est prévue pour cette réservation.');
+  return res.depositCents;
+}
+
+function assertNoActiveDeposit(db: Db, res: Reservation) {
+  if (isDepositActive(depositView(currentDeposit(res, db.deposits), Date.now()))) {
+    throw new AppError('Une caution est déjà en cours pour cette réservation.');
+  }
+}
+
+function newDeposit(res: Reservation, method: DepositRecord['method'], amountCents: number, actor: string): DepositRecord {
+  const now = Date.now();
+  return {
+    id: newId('dep'),
+    reservationId: res.id,
+    method,
+    amountCents,
+    status: 'requested',
+    capturedCents: 0,
+    providerSessionId: null,
+    providerPaymentIntentId: null,
+    tpeRef: null,
+    last4: null,
+    reconciled: true,
+    authorizedAt: null,
+    expiresAt: null,
+    note: null,
+    by: actor,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+/** Demande une empreinte en ligne : le client la déposera depuis son lien de suivi. */
+export function requestDeposit(resId: string, amountCents: number | null, actor: string): void {
+  const provider = getProvider();
+  getStore().tx((db) => {
+    const res = getRes(db, resId);
+    if (!['attente_validation', 'confirmee'].includes(res.status)) throw new AppError('La caution ne peut plus être demandée pour cette réservation.');
+    assertNoActiveDeposit(db, res);
+    const amount = resolveDepositAmount(res, amountCents);
+    db.deposits.push(newDeposit(res, provider.name, amount, actor));
+    audit(db, actor, 'caution.demande', res.number, euros(amount));
+  });
+}
+
+export function recordTpeDeposit(resId: string, input: { amountCents: number | null; tpeRef: string; last4: string }, actor: string): void {
+  getStore().tx((db) => {
+    const res = getRes(db, resId);
+    if (!['attente_validation', 'confirmee'].includes(res.status)) throw new AppError('La caution ne peut plus être prise pour cette réservation.');
+    const cur = currentDeposit(res, db.deposits);
+    const view = depositView(cur, Date.now());
+    if (view === 'authorized') throw new AppError('Une caution est déjà autorisée pour cette réservation.');
+    assertTpeRef(db, input.tpeRef, input.last4);
+    const amount = resolveDepositAmount(res, input.amountCents);
+    if (cur && (cur.status === 'requested' || cur.status === 'pending')) cur.status = 'canceled';
+    const dep = newDeposit(res, 'tpe', amount, actor);
+    dep.status = 'authorized';
+    dep.tpeRef = input.tpeRef;
+    dep.last4 = input.last4 || null;
+    dep.reconciled = false;
+    dep.authorizedAt = dep.createdAt;
+    dep.expiresAt = dep.createdAt + db.settings.depositAuthValidityDays * DAY;
+    db.deposits.push(dep);
+    audit(db, actor, 'caution.tpe', res.number, `${euros(amount)} · ticket ${input.tpeRef}`);
+  });
+}
+
+export async function captureDeposit(resId: string, amountCents: number, note: string, actor: string): Promise<void> {
+  const db0 = getStore().read();
+  const res0 = getRes(db0, resId);
+  const dep0 = currentDeposit(res0, db0.deposits);
+  if (!dep0 || depositView(dep0, Date.now()) !== 'authorized') throw new AppError('Aucune caution autorisée (ou empreinte expirée).');
+  if (!Number.isInteger(amountCents) || amountCents <= 0 || amountCents > dep0.amountCents) throw new AppError(`Le montant encaissé doit être compris entre 0,01 € et ${euros(dep0.amountCents)}.`);
+  if (note.trim().length < 3) throw new AppError('Indiquez le motif de l’encaissement (dommage constaté, etc.).');
+  if (dep0.method !== 'tpe') await getProvider().capture(dep0.providerPaymentIntentId, amountCents, `capture-${dep0.id}`);
+  getStore().tx((db) => {
+    const dep = db.deposits.find((d) => d.id === dep0.id)!;
+    dep.status = 'captured';
+    dep.capturedCents = amountCents;
+    dep.note = note.trim();
+    dep.updatedAt = Date.now();
+    audit(db, actor, 'caution.encaissement', res0.number, `${euros(amountCents)} sur ${euros(dep.amountCents)} · ${dep.note}`);
+  });
+}
+
+export async function releaseDeposit(resId: string, actor: string): Promise<void> {
+  const db0 = getStore().read();
+  const res0 = getRes(db0, resId);
+  const dep0 = currentDeposit(res0, db0.deposits);
+  if (!dep0 || !['requested', 'pending', 'authorized'].includes(dep0.status)) throw new AppError('Aucune caution à libérer.');
+  const expired = depositView(dep0, Date.now()) === 'expired';
+  if (dep0.status === 'authorized' && dep0.method !== 'tpe') {
+    try {
+      await getProvider().cancel(dep0.providerPaymentIntentId, `release-${dep0.id}`);
+    } catch (e) {
+      if (!expired) throw e; // une empreinte expirée est déjà relâchée par la banque
+    }
+  }
+  getStore().tx((db) => {
+    const dep = db.deposits.find((d) => d.id === dep0.id)!;
+    dep.status = dep0.status === 'authorized' ? 'released' : 'canceled';
+    dep.updatedAt = Date.now();
+    audit(db, actor, dep.status === 'released' ? 'caution.liberation' : 'caution.annulation', res0.number, euros(dep.amountCents));
+  });
+}
+
+// ───────────────────────── Remise et retour ─────────────────────────
+
+export function updateDossier(resId: string, input: { licenseChecked: boolean; idChecked: boolean }, actor: string): void {
+  getStore().tx((db) => {
+    const res = getRes(db, resId);
+    if (!['attente_validation', 'confirmee'].includes(res.status)) throw new AppError('Le dossier n’est plus modifiable.');
+    const complete = input.licenseChecked && input.idChecked;
+    res.dossier = { ...input, verifiedAt: complete ? Date.now() : null, verifiedBy: complete ? actor : null };
+    audit(db, actor, 'dossier.controle', res.number, `permis ${input.licenseChecked ? 'vérifié' : 'non vérifié'}, identité ${input.idChecked ? 'vérifiée' : 'non vérifiée'}`);
+  });
+}
+
+function assertKmFuel(km: number, fuel: string) {
+  if (!Number.isInteger(km) || km < 0 || km > 2_000_000) throw new AppError('Kilométrage invalide.');
+  if (!fuel.trim()) throw new AppError('Indiquez le niveau de carburant.');
+}
+
+export function recordDeparture(resId: string, input: { km: number; fuel: string }, actor: string): void {
+  getStore().tx((db) => {
+    const res = getRes(db, resId);
+    if (res.status !== 'confirmee') throw new AppError('Le départ n’est possible que pour une réservation confirmée.');
+    const blockers = departureBlockers(res, db.payments, db.deposits, Date.now());
+    if (blockers.length) throw new AppError(`Départ refusé. ${blockers.join(' ')}`);
+    assertKmFuel(input.km, input.fuel);
+    res.departure = { atUtc: Date.now(), km: input.km, fuel: input.fuel.trim(), by: actor };
+    pushStatus(res, 'en_cours', actor);
+    audit(db, actor, 'reservation.depart', res.number, `${input.km} km · carburant ${input.fuel}`);
+  });
+}
+
+export function recordReturn(resId: string, input: { km: number; fuel: string; notes: string }, actor: string): void {
+  getStore().tx((db) => {
+    const res = getRes(db, resId);
+    if (res.status !== 'en_cours' || !res.departure) throw new AppError('Le retour n’est possible que pour une location en cours.');
+    assertKmFuel(input.km, input.fuel);
+    if (input.km < res.departure.km) throw new AppError('Le kilométrage de retour est inférieur à celui du départ.');
+    res.return = { atUtc: Date.now(), km: input.km, fuel: input.fuel.trim(), notes: input.notes.trim().slice(0, 2000), by: actor };
+    pushStatus(res, 'terminee', actor);
+    audit(db, actor, 'reservation.retour', res.number, `${input.km} km · carburant ${input.fuel}`);
+  });
+}
+
+export function closeReservation(resId: string, actor: string): void {
+  getStore().tx((db) => {
+    const res = getRes(db, resId);
+    if (res.status !== 'terminee') throw new AppError('Seule une location rendue peut être clôturée.');
+    const t = computeTotals(res, db.payments);
+    if (t.dueCents > 0) throw new AppError(`Clôture impossible : il reste ${euros(t.dueCents)} à régler.`);
+    const view = depositView(currentDeposit(res, db.deposits), Date.now());
+    if (view === 'authorized' || view === 'pending' || view === 'requested') throw new AppError('Clôture impossible : libérez ou encaissez d’abord la caution.');
+    res.closedAt = Date.now();
+    pushStatus(res, 'cloturee', actor);
+    audit(db, actor, 'reservation.cloture', res.number);
+  });
+}
+
+// ───────────────────────── Véhicules ─────────────────────────
+
+export type VehicleInput = Omit<Vehicle, 'id' | 'status' | 'photos' | 'createdAt'>;
+const CATEGORIES: VehicleCategory[] = ['fourgon', 'caisse_hayon', 'remorque'];
+
+function assertVehicleInput(v: VehicleInput) {
+  if (v.name.trim().length < 2) throw new AppError('Nom du véhicule obligatoire.');
+  if (!CATEGORIES.includes(v.category)) throw new AppError('Catégorie invalide.');
+  for (const [label, n] of [
+    ['Prix par jour', v.pricePerDayCents],
+    ['Caution', v.depositCents],
+    ['Kilométrage inclus', v.includedKmPerDay],
+    ['Prix du km supplémentaire', v.extraKmCents],
+    ['Places', v.seats],
+    ['Charge utile', v.payloadKg],
+  ] as const) {
+    if (n !== null && (!Number.isInteger(n) || n < 0)) throw new AppError(`${label} : valeur invalide.`);
+  }
+  if (v.volumeM3 !== null && (!Number.isFinite(v.volumeM3) || v.volumeM3 < 0)) throw new AppError('Volume invalide.');
+}
+
+/** Ce qui manque pour pouvoir publier un véhicule. */
+export function publishBlockers(v: Vehicle): string[] {
+  const out: string[] = [];
+  if (!v.confirmed) out.push('véhicule non confirmé comme faisant partie du parc');
+  if (v.pricePerDayCents === null) out.push('prix par jour non défini');
+  if (!v.license) out.push('permis requis non renseigné');
+  if (!v.description) out.push('description manquante');
+  return out;
+}
+
+export function createVehicle(id: string, input: VehicleInput, actor: string): void {
+  getStore().tx((db) => {
+    if (!/^[A-Z]{1,3}\d{2,4}$/.test(id)) throw new AppError('Code invalide (ex. U08, R02).');
+    if (db.vehicles.some((v) => v.id === id)) throw new AppError('Ce code est déjà utilisé.', 409);
+    assertVehicleInput(input);
+    db.vehicles.push({ ...input, name: input.name.trim(), id, status: 'brouillon', photos: [], createdAt: Date.now() });
+    audit(db, actor, 'vehicule.creation', id, input.name);
+  });
+}
+
+export function updateVehicle(id: string, input: VehicleInput, actor: string): void {
+  getStore().tx((db) => {
+    const v = db.vehicles.find((x) => x.id === id);
+    if (!v) throw new AppError('Véhicule introuvable.', 404);
+    assertVehicleInput(input);
+    Object.assign(v, input, { name: input.name.trim() });
+    // Un véhicule publié qui ne remplit plus les conditions repasse en brouillon.
+    if (v.status === 'publie' && publishBlockers(v).length) v.status = 'brouillon';
+    audit(db, actor, 'vehicule.modification', id, v.name);
+  });
+}
+
+export function setVehiclePublished(id: string, published: boolean, actor: string): void {
+  getStore().tx((db) => {
+    const v = db.vehicles.find((x) => x.id === id);
+    if (!v) throw new AppError('Véhicule introuvable.', 404);
+    if (published) {
+      const missing = publishBlockers(v);
+      if (missing.length) throw new AppError(`Publication refusée : ${missing.join(', ')}.`);
+    }
+    v.status = published ? 'publie' : 'brouillon';
+    audit(db, actor, published ? 'vehicule.publication' : 'vehicule.depublication', id, v.name);
+  });
+}
+
+export function isAllowedPhotoUrl(url: string): boolean {
+  return /^\/vehicles\/[\w.-]+\.(jpe?g|png|webp)$/i.test(url) || /^https:\/\/upload\.wikimedia\.org\/[^\s"'<>]+\.(jpe?g|png|webp)$/i.test(url);
+}
+
+export function addVehiclePhoto(id: string, photo: Photo, actor: string): void {
+  getStore().tx((db) => {
+    const v = db.vehicles.find((x) => x.id === id);
+    if (!v) throw new AppError('Véhicule introuvable.', 404);
+    if (!isAllowedPhotoUrl(photo.url)) throw new AppError('Adresse refusée : seule une image de upload.wikimedia.org (ou du dossier /vehicles/) est acceptée.');
+    if (!photo.credit.trim() || !photo.license.trim()) throw new AppError('Le crédit et la licence de la photo sont obligatoires.');
+    if (photo.sourceUrl && !/^https:\/\/commons\.wikimedia\.org\//.test(photo.sourceUrl)) throw new AppError('La page source doit être sur commons.wikimedia.org.');
+    if (v.photos.length >= 12) throw new AppError('12 photos maximum par véhicule.');
+    v.photos.push({ url: photo.url, credit: photo.credit.trim(), license: photo.license.trim(), sourceUrl: photo.sourceUrl || null });
+    audit(db, actor, 'vehicule.photo.ajout', id, photo.url);
+  });
+}
+
+export function changeVehiclePhoto(id: string, index: number, op: 'delete' | 'up' | 'down', actor: string): void {
+  getStore().tx((db) => {
+    const v = db.vehicles.find((x) => x.id === id);
+    if (!v || !v.photos[index]) throw new AppError('Photo introuvable.', 404);
+    if (op === 'delete') v.photos.splice(index, 1);
+    else {
+      const j = op === 'up' ? index - 1 : index + 1;
+      if (j < 0 || j >= v.photos.length) return;
+      [v.photos[index], v.photos[j]] = [v.photos[j], v.photos[index]];
+    }
+    audit(db, actor, `vehicule.photo.${op === 'delete' ? 'suppression' : 'ordre'}`, id);
+  });
+}
+
+// ───────────────────────── Planning ─────────────────────────
+
+export function addBlock(input: { vehicleId: string; startUtc: number | null; endUtc: number | null; reason: string }, actor: string): void {
+  getStore().tx((db) => {
+    if (!db.vehicles.some((v) => v.id === input.vehicleId)) throw new AppError('Véhicule introuvable.', 404);
+    if (input.startUtc === null || input.endUtc === null || input.endUtc <= input.startUtc) throw new AppError('Période invalide.');
+    if (input.reason.trim().length < 2) throw new AppError('Indiquez le motif du blocage.');
+    const conflicts = findConflicts({ vehicleId: input.vehicleId, startUtc: input.startUtc, endUtc: input.endUtc, prepMinutes: 0, reservations: db.reservations, blocks: [] });
+    if (conflicts.length) throw new AppError(`Blocage impossible : réservation ${conflicts.map((c) => c.label).join(', ')} sur cette période.`, 409);
+    db.blocks.push({ id: newId('blk'), vehicleId: input.vehicleId, startUtc: input.startUtc, endUtc: input.endUtc, reason: input.reason.trim(), by: actor, createdAt: Date.now() });
+    audit(db, actor, 'planning.blocage', input.vehicleId, `${fmtDateTime(input.startUtc)} → ${fmtDateTime(input.endUtc)} · ${input.reason}`);
+  });
+}
+
+export function removeBlock(id: string, actor: string): void {
+  getStore().tx((db) => {
+    const i = db.blocks.findIndex((b) => b.id === id);
+    if (i < 0) throw new AppError('Blocage introuvable.', 404);
+    const [b] = db.blocks.splice(i, 1);
+    audit(db, actor, 'planning.deblocage', b.vehicleId, b.reason);
+  });
+}
+
+// ───────────────────────── Paramètres, options, utilisateurs ─────────────────────────
+
+export function updateSettings(patch: Omit<Settings, 'agency'> & { agency: Settings['agency'] }, actor: string): void {
+  getStore().tx((db) => {
+    if (!['integral', 'acompte'].includes(patch.paymentMode)) throw new AppError('Mode de paiement invalide.');
+    if (!Number.isInteger(patch.advancePercent) || patch.advancePercent < 5 || patch.advancePercent > 95) throw new AppError('Le pourcentage d’acompte doit être compris entre 5 et 95.');
+    if (!Number.isInteger(patch.depositAuthLeadDays) || patch.depositAuthLeadDays < 0 || patch.depositAuthLeadDays > 30) throw new AppError('Délai d’empreinte invalide.');
+    if (!Number.isInteger(patch.depositAuthValidityDays) || patch.depositAuthValidityDays < 1 || patch.depositAuthValidityDays > 30) throw new AppError('Validité d’empreinte invalide.');
+    if (!Number.isInteger(patch.prepMinutes) || patch.prepMinutes < 0 || patch.prepMinutes > 1440) throw new AppError('Temps de préparation invalide.');
+    if (!patch.agency.name.trim() || !patch.agency.address.trim() || !patch.agency.city.trim()) throw new AppError('Nom et adresse de l’agence obligatoires.');
+    if (patch.agency.email && !EMAIL_RE.test(patch.agency.email)) throw new AppError('E-mail de l’agence invalide.');
+    db.settings = patch;
+    audit(db, actor, 'parametres.modification', 'agence');
+  });
+}
+
+export function saveOption(input: { id: string | null; label: string; priceCents: number | null; mode: 'jour' | 'forfait'; active: boolean }, actor: string): void {
+  getStore().tx((db) => {
+    if (input.label.trim().length < 2) throw new AppError('Libellé obligatoire.');
+    if (input.priceCents !== null && (!Number.isInteger(input.priceCents) || input.priceCents < 0)) throw new AppError('Prix invalide.');
+    if (input.active && input.priceCents === null) throw new AppError('Une option sans tarif ne peut pas être proposée aux clients.');
+    const data = { label: input.label.trim(), priceCents: input.priceCents, mode: input.mode, active: input.active };
+    const existing = input.id ? db.options.find((o) => o.id === input.id) : null;
+    if (input.id && !existing) throw new AppError('Option introuvable.', 404);
+    if (existing) Object.assign(existing, data);
+    else db.options.push({ id: newId('opt'), ...data });
+    audit(db, actor, existing ? 'option.modification' : 'option.creation', data.label, data.priceCents === null ? 'tarif à définir' : euros(data.priceCents));
+  });
+}
+
+function assertPassword(pw: string) {
+  if (pw.length < 12) throw new AppError('Le mot de passe doit contenir au moins 12 caractères.');
+}
+
+export function createUser(input: { email: string; name: string; role: Role; password: string }, actor: string): void {
+  getStore().tx((db) => {
+    const email = input.email.trim().toLowerCase();
+    if (!EMAIL_RE.test(email)) throw new AppError('E-mail invalide.');
+    if (db.users.some((u) => u.email === email)) throw new AppError('Un utilisateur existe déjà avec cet e-mail.', 409);
+    if (!ROLES.includes(input.role)) throw new AppError('Rôle invalide.');
+    if (input.name.trim().length < 2) throw new AppError('Nom obligatoire.');
+    assertPassword(input.password);
+    const { hash, salt } = hashPassword(input.password);
+    db.users.push({ id: newId('usr'), email, name: input.name.trim(), role: input.role, passwordHash: hash, salt, active: true, createdAt: Date.now() });
+    audit(db, actor, 'utilisateur.creation', email, input.role);
+  });
+}
+
+export function updateUser(id: string, input: { role: Role; active: boolean }, actor: User): void {
+  getStore().tx((db) => {
+    const u = db.users.find((x) => x.id === id);
+    if (!u) throw new AppError('Utilisateur introuvable.', 404);
+    if (!ROLES.includes(input.role)) throw new AppError('Rôle invalide.');
+    if (u.id === actor.id && (!input.active || input.role !== 'admin')) throw new AppError('Vous ne pouvez pas retirer vos propres droits.');
+    const losesAdmin = u.role === 'admin' && u.active && (input.role !== 'admin' || !input.active);
+    if (losesAdmin && db.users.filter((x) => x.role === 'admin' && x.active).length <= 1) throw new AppError('Il doit rester au moins un administrateur actif.');
+    u.role = input.role;
+    u.active = input.active;
+    if (!u.active) db.sessions = db.sessions.filter((s) => s.userId !== u.id);
+    audit(db, actor.email, 'utilisateur.modification', u.email, `${input.role} · ${input.active ? 'actif' : 'désactivé'}`);
+  });
+}
+
+export function changePassword(userId: string, current: string, next: string, keepSessionHash: string | null): void {
+  getStore().tx((db) => {
+    const u = db.users.find((x) => x.id === userId);
+    if (!u || !verifyPassword(current, u.passwordHash, u.salt)) throw new AppError('Mot de passe actuel incorrect.');
+    assertPassword(next);
+    const { hash, salt } = hashPassword(next);
+    u.passwordHash = hash;
+    u.salt = salt;
+    // Les autres sessions de ce compte sont fermées.
+    db.sessions = db.sessions.filter((s) => s.userId !== u.id || s.idHash === keepSessionHash);
+    audit(db, u.email, 'utilisateur.mot_de_passe', u.email);
+  });
+}
+
+// ───────────────────────── Demandes « avec chauffeur » ─────────────────────────
+
+export function createDriverRequest(input: { name: string; email: string; phone: string; dateUtc: number | null; from: string; to: string; need: string }): void {
+  getStore().tx((db) => {
+    const customerError = validateCustomer({ name: input.name.trim(), email: input.email.trim(), phone: input.phone.trim(), licenseNumber: '' }, false);
+    if (customerError) throw new AppError(customerError);
+    if (input.need.trim().length < 10) throw new AppError('Décrivez votre besoin en quelques mots.');
+    if (input.need.length > 2000 || input.from.length > 200 || input.to.length > 200) throw new AppError('Texte trop long.');
+    const recent = db.driverRequests.filter((r) => r.createdAt > Date.now() - HOUR).length;
+    if (recent >= 30) throw new AppError('Trop de demandes en ce moment. Réessayez plus tard.', 429);
+    db.driverRequests.push({
+      id: newId('drv'),
+      name: input.name.trim(),
+      email: input.email.trim().toLowerCase(),
+      phone: input.phone.trim(),
+      dateUtc: input.dateUtc,
+      from: input.from.trim(),
+      to: input.to.trim(),
+      need: input.need.trim(),
+      status: 'nouvelle',
+      createdAt: Date.now(),
+    });
+  });
+}
+
+export function markDriverRequest(id: string, status: 'nouvelle' | 'traitee', actor: string): void {
+  getStore().tx((db) => {
+    const r = db.driverRequests.find((x) => x.id === id);
+    if (!r) throw new AppError('Demande introuvable.', 404);
+    r.status = status;
+    audit(db, actor, 'chauffeur.demande', r.name, status);
+  });
+}
+
+export { ProviderError };

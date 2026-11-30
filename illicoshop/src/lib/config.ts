@@ -1,0 +1,51 @@
+import path from 'node:path';
+
+export interface AppConfig {
+  mode: 'demo' | 'production';
+  publicUrl: string;
+  dataDir: string;
+  stripeSecretKey: string | null;
+  stripeWebhookSecret: string | null;
+  adminEmail: string | null;
+  adminPassword: string | null;
+}
+
+export const DEMO_ADMIN = { email: 'admin@illicoshop.local', password: 'illico-demo-2026' };
+
+export function getConfig(): AppConfig {
+  const env = process.env;
+  const mode = env.APP_MODE === 'production' ? 'production' : 'demo';
+  const port = env.PORT || '3000';
+  return {
+    mode,
+    publicUrl: (env.PUBLIC_URL || `http://localhost:${port}`).replace(/\/+$/, ''),
+    dataDir: env.DATA_DIR ? path.resolve(env.DATA_DIR) : path.join(process.cwd(), 'data'),
+    stripeSecretKey: env.STRIPE_SECRET_KEY || null,
+    stripeWebhookSecret: env.STRIPE_WEBHOOK_SECRET || null,
+    adminEmail: env.ADMIN_EMAIL || null,
+    adminPassword: env.ADMIN_PASSWORD || null,
+  };
+}
+
+/** En production, toute variable manquante empêche le démarrage : aucun paiement simulé possible. */
+export function configErrors(cfg: AppConfig = getConfig()): string[] {
+  if (cfg.mode !== 'production') return [];
+  const errors: string[] = [];
+  if (!cfg.adminEmail) errors.push('ADMIN_EMAIL manquant');
+  if (!cfg.adminPassword || cfg.adminPassword.length < 12) errors.push('ADMIN_PASSWORD manquant ou trop court (12 caractères minimum)');
+  if (!cfg.stripeSecretKey) errors.push('STRIPE_SECRET_KEY manquant');
+  if (!cfg.stripeWebhookSecret) errors.push('STRIPE_WEBHOOK_SECRET manquant');
+  if (!process.env.PUBLIC_URL) errors.push('PUBLIC_URL manquant');
+  return errors;
+}
+
+export function assertConfig(): void {
+  const errors = configErrors();
+  if (errors.length) throw new Error(`Configuration de production invalide : ${errors.join(' ; ')}.`);
+}
+
+export function paymentProviderName(cfg: AppConfig = getConfig()): 'stripe' | 'simulation' {
+  if (cfg.stripeSecretKey) return 'stripe';
+  if (cfg.mode === 'production') throw new Error('Paiement simulé interdit en production.');
+  return 'simulation';
+}
