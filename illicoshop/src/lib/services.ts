@@ -41,6 +41,8 @@ import {
 // par l'appelant (actions serveur) ; chaque action sensible est tracée dans l'audit.
 
 const MAX_RENTAL_DAYS = 60;
+const MAX_PENDING_PER_EMAIL = 3;
+const MAX_WEB_REQUESTS_PER_HOUR = 40;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 export function audit(db: Db, actor: string, action: string, target: string, detail = ''): void {
@@ -123,6 +125,16 @@ export async function createReservation(input: CreateReservationInput): Promise<
       if (!o || !o.active || o.priceCents === null) throw new AppError('Option indisponible.');
       return o;
     });
+    if (input.source === 'web') {
+      // Garde-fous contre les demandes abusives : sans eux, de fausses demandes pourraient bloquer tout le planning.
+      const pending = db.reservations.filter((r) => r.status === 'attente_validation');
+      if (pending.filter((r) => r.customer.email === customer.email).length >= MAX_PENDING_PER_EMAIL) {
+        throw new AppError('Vous avez déjà plusieurs demandes en attente de validation. Attendez la réponse de l’agence ou contactez-la directement.', 429);
+      }
+      if (db.reservations.filter((r) => r.source === 'web' && r.createdAt > now - HOUR).length >= MAX_WEB_REQUESTS_PER_HOUR) {
+        throw new AppError('Le site reçoit trop de demandes en ce moment. Réessayez un peu plus tard ou contactez l’agence.', 429);
+      }
+    }
     // Revérification atomique de la disponibilité juste avant l'écriture.
     const conflicts = findConflicts({
       vehicleId: vehicle.id,

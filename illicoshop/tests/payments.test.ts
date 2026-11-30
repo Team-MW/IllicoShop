@@ -31,7 +31,7 @@ async function book(vehicleId = 'U01', key: string | null = null) {
     startUtc,
     endUtc: startUtc + 2 * DAY,
     optionIds: [],
-    customer: { name: 'Camille Martin', email: 'camille@example.org', phone: '06 00 00 00 00', licenseNumber: '12AB34567' },
+    customer: { name: 'Camille Martin', email: `camille${slot}@example.org`, phone: '06 00 00 00 00', licenseNumber: '12AB34567' },
     idempotencyKey: key,
     source: 'web',
     actor: 'client',

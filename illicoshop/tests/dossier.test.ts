@@ -72,6 +72,22 @@ test('fiche client complétée par l’agence et signature du contrat', async ()
   assert.equal(after.contract?.signedBy, 'agent@test');
 });
 
+test('garde-fous : pas plus de 3 demandes en attente par adresse e-mail', async () => {
+  const startUtc = Date.now() + 200 * DAY;
+  const ask = (i: number, email: string, vehicleId = 'U01') =>
+    svc.createReservation({ vehicleId, startUtc: startUtc + i * 3 * DAY, endUtc: startUtc + i * 3 * DAY + DAY, optionIds: [], customer: { name: 'Robot Spam', email, phone: '06 00 00 00 00', licenseNumber: 'X12345' }, idempotencyKey: null, source: 'web', actor: 'client' });
+  await ask(1, 'spam@example.org'); await ask(2, 'spam@example.org'); await ask(3, 'spam@example.org');
+  await assert.rejects(ask(4, 'spam@example.org'), /plusieurs demandes en attente/);
+  await assert.rejects(ask(4, 'SPAM@example.org'), /plusieurs demandes en attente/); // la casse ne contourne pas la limite
+  await assert.doesNotReject(ask(4, 'autre-client@example.org')); // un autre client n'est pas gêné
+  // Une fois une demande traitée par l'agence, le client peut en refaire une.
+  const first = (await getStore().read()).reservations.find((r) => r.customer.email === 'spam@example.org')!;
+  await svc.setReservationStatus(first.id, 'refusee', 'agent@test');
+  await assert.doesNotReject(ask(5, 'spam@example.org'));
+  // L'agence, elle, n'est jamais limitée.
+  await assert.doesNotReject(svc.createReservation({ vehicleId: 'U02', startUtc, endUtc: startUtc + DAY, optionIds: [], customer: { name: 'Comptoir', email: 'spam@example.org', phone: '06 00 00 00 00', licenseNumber: '' }, idempotencyKey: null, source: 'agence', actor: 'agent@test' }));
+});
+
 // Faux serveur PostgREST : mêmes règles que Supabase pour la table illico_state
 // (filtres id/version, 409 sur doublon de clé, 404 si la table n'existe pas).
 function fakePostgrest(tableExists = true) {
