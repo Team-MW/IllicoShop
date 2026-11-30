@@ -118,7 +118,7 @@ export default async function VehiclePage({ params, searchParams }: Props) {
             <div className="mt-3 grid grid-cols-3 gap-3">
               {v.photos.slice(1, 4).map((p) => (
                 <div key={p.url} className="relative aspect-[16/10] overflow-hidden rounded-2xl bg-ink">
-                  <Photo src={p.url} alt={`${v.name}, autre vue`} sizes="240px" kind={kind} />
+                  <Photo src={p.url} alt={`${v.name}, autre vue`} sizes="(min-width: 1024px) 230px, 33vw" kind={kind} />
                 </div>
               ))}
             </div>

@@ -14,6 +14,7 @@ const nextConfig: NextConfig = {
   // Dépôt des pièces du dossier (4 Mo max par fichier) via les Server Actions.
   experimental: { serverActions: { bodySizeLimit: '5mb' } },
   images: {
+    formats: ['image/avif', 'image/webp'],
     // Seules les photos locales et Wikimedia Commons sont autorisées.
     remotePatterns: [{ protocol: 'https', hostname: 'upload.wikimedia.org' }],
   },

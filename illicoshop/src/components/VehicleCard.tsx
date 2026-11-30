@@ -15,11 +15,11 @@ export function specChips(v: Vehicle): { icon: IconName; label: string }[] {
   return out;
 }
 
-export function VehicleCard({ vehicle: v, quote, available, href }: { vehicle: Vehicle; quote: Quote | null; available: boolean | null; href: string }) {
+export function VehicleCard({ vehicle: v, quote, available, href, priority = false }: { vehicle: Vehicle; quote: Quote | null; available: boolean | null; href: string; priority?: boolean }) {
   return (
     <article className="card group flex flex-col overflow-hidden transition hover:-translate-y-0.5 hover:shadow-xl">
       <Link href={href} className="relative block aspect-[16/10] overflow-hidden bg-ink" tabIndex={-1} aria-hidden="true">
-        <Photo src={v.photos[0]?.url ?? null} alt={v.name} sizes="(min-width: 1024px) 380px, (min-width: 640px) 50vw, 100vw" kind={v.category === 'remorque' ? 'trailer' : 'van'} />
+        <Photo src={v.photos[0]?.url ?? null} alt={v.name} sizes="(min-width: 1024px) 380px, (min-width: 640px) 50vw, 100vw" priority={priority} kind={v.category === 'remorque' ? 'trailer' : 'van'} />
         <span className="absolute top-3 left-3 rounded-full bg-white/95 px-3 py-1 text-xs font-bold text-ink">{CATEGORY_LABEL[v.category]}</span>
       </Link>
       <div className="flex flex-1 flex-col gap-4 p-5">

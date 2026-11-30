@@ -68,10 +68,12 @@ export async function Listing({
             ))}
           </nav>
         )}
+        {/* Titre de section pour les lecteurs d'écran : garde une hiérarchie de titres correcte. */}
+        <h2 className="sr-only">Véhicules proposés</h2>
         {vehicles.length ? (
           <div className="mt-6 grid gap-5 sm:mt-8 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
-            {vehicles.map(({ v, available, quote }) => (
-              <VehicleCard key={v.id} vehicle={v} available={available} quote={quote} href={`/vehicule/${v.id}?${q}`} />
+            {vehicles.map(({ v, available, quote }, i) => (
+              <VehicleCard key={v.id} vehicle={v} available={available} quote={quote} href={`/vehicule/${v.id}?${q}`} priority={i === 0} />
             ))}
           </div>
         ) : (

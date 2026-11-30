@@ -14,7 +14,7 @@ export function Badge({ tone = 'neutral', children }: { tone?: Tone; children: R
 
 /** Affiche une valeur, ou « à confirmer » si l'agence ne l'a pas encore renseignée. */
 export function OrConfirm({ value, suffix = '' }: { value: string | number | null | undefined; suffix?: string }) {
-  if (value === null || value === undefined || value === '') return <span className="text-muted italic">à confirmer</span>;
+  if (value === null || value === undefined || value === '') return <span className="italic opacity-75">à confirmer</span>;
   return (
     <>
       {value}

@@ -4,7 +4,7 @@ import Image from 'next/image';
 import { useState } from 'react';
 
 /** Photo de véhicule avec repli propre si l'image manque ou ne charge pas. */
-export function Photo({ src, alt, sizes, priority = false, kind = 'van' }: { src: string | null; alt: string; sizes: string; priority?: boolean; kind?: 'van' | 'trailer' }) {
+export function Photo({ src, alt, sizes, priority = false, kind = 'van' }: { src: string | null; alt: string; sizes: string; /** Image visible dès l'arrivée sur la page : chargée en premier. */ priority?: boolean; kind?: 'van' | 'trailer' }) {
   const [failed, setFailed] = useState(false);
   if (!src || failed) {
     return (
@@ -20,5 +20,5 @@ export function Photo({ src, alt, sizes, priority = false, kind = 'van' }: { src
       </div>
     );
   }
-  return <Image src={src} alt={alt} fill sizes={sizes} priority={priority} unoptimized={src.startsWith('http')} onError={() => setFailed(true)} className="object-cover" />;
+  return <Image src={src} alt={alt} fill sizes={sizes} preload={priority} unoptimized={src.startsWith('http')} onError={() => setFailed(true)} className="object-cover" />;
 }
