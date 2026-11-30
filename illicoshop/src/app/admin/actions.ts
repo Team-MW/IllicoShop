@@ -1,0 +1,287 @@
+'use server';
+
+import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
+import { failure, success, type ActionState } from '@/lib/action';
+import { currentSessionHash, login, logout, requireUserForAction } from '@/lib/auth';
+import { parseEuros, parseIntOrNull } from '@/lib/format';
+import * as svc from '@/lib/services';
+import { parseParisInput } from '@/lib/time';
+import { AppError, type ReservationStatus, type Role, type User, type VehicleCategory } from '@/lib/types';
+
+// Chaque action revérifie la session et le rôle minimum côté serveur.
+
+const str = (fd: FormData, k: string) => String(fd.get(k) ?? '').trim();
+const on = (fd: FormData, k: string) => fd.get(k) === 'on';
+const orNull = (s: string) => (s === '' ? null : s);
+
+async function run(min: Role, fn: (user: User) => Promise<string | void> | string | void): Promise<ActionState> {
+  try {
+    const user = await requireUserForAction(min);
+    const message = await fn(user);
+    revalidatePath('/admin', 'layout');
+    return success(message || 'Enregistré.');
+  } catch (e) {
+    revalidatePath('/admin', 'layout');
+    return failure(e);
+  }
+}
+
+function required(n: number | null, label: string): number {
+  if (n === null) throw new AppError(`${label} obligatoire.`);
+  return n;
+}
+
+// ── Session ──
+export async function loginAction(_p: ActionState, fd: FormData): Promise<ActionState> {
+  try {
+    await login(str(fd, 'email'), String(fd.get('password') ?? ''));
+  } catch (e) {
+    return failure(e);
+  }
+  redirect('/admin');
+}
+
+export async function logoutAction(): Promise<void> {
+  await logout();
+  redirect('/admin/connexion');
+}
+
+export async function changePasswordAction(_p: ActionState, fd: FormData) {
+  return run('chauffeur', async (u) => {
+    if (String(fd.get('next')) !== String(fd.get('confirm'))) throw new AppError('Les deux mots de passe ne correspondent pas.');
+    svc.changePassword(u.id, String(fd.get('current') ?? ''), String(fd.get('next') ?? ''), await currentSessionHash());
+    return 'Mot de passe modifié.';
+  });
+}
+
+// ── Réservations ──
+export async function createReservationAdminAction(_p: ActionState, fd: FormData): Promise<ActionState> {
+  let id: string;
+  try {
+    const u = await requireUserForAction('agent');
+    id = svc.createReservation({
+      vehicleId: str(fd, 'vehicleId'),
+      startUtc: parseParisInput(str(fd, 'debut')),
+      endUtc: parseParisInput(str(fd, 'fin')),
+      optionIds: fd.getAll('options').map(String),
+      customer: { name: str(fd, 'name'), email: str(fd, 'email'), phone: str(fd, 'phone'), licenseNumber: str(fd, 'license') },
+      idempotencyKey: str(fd, 'idem') || null,
+      source: 'agence',
+      actor: u.email,
+    }).id;
+  } catch (e) {
+    return failure(e);
+  }
+  revalidatePath('/admin', 'layout');
+  redirect(`/admin/reservations/${id}`);
+}
+
+export async function setStatusAction(_p: ActionState, fd: FormData) {
+  return run('agent', (u) => svc.setReservationStatus(str(fd, 'id'), str(fd, 'to') as ReservationStatus, u.email, orNull(str(fd, 'note'))));
+}
+
+export async function tpePaymentAction(_p: ActionState, fd: FormData) {
+  return run('agent', (u) => {
+    svc.recordTpePayment(str(fd, 'id'), { amountCents: required(parseEuros(fd.get('amount')), 'Montant'), tpeRef: str(fd, 'tpeRef'), last4: str(fd, 'last4') }, u.email);
+    return 'Paiement TPE enregistré (à rapprocher).';
+  });
+}
+
+export async function refundAction(_p: ActionState, fd: FormData) {
+  return run('responsable', async (u) => {
+    await svc.refundPayment(str(fd, 'id'), { paymentId: str(fd, 'paymentId'), amountCents: required(parseEuros(fd.get('amount')), 'Montant'), note: str(fd, 'note') }, u.email);
+    return 'Remboursement enregistré.';
+  });
+}
+
+export async function reconcileAction(_p: ActionState, fd: FormData) {
+  return run('agent', (u) => svc.reconcileRecord(str(fd, 'recordId'), u.email));
+}
+
+export async function resolveAlertAction(_p: ActionState, fd: FormData) {
+  return run('responsable', (u) => svc.resolveAlert(str(fd, 'alertId'), u.email));
+}
+
+export async function syncAction(_p: ActionState, _fd: FormData) {
+  return run('agent', async (u) => {
+    const n = await svc.syncAllPending(u.email);
+    return `Synchronisation terminée : ${n} écriture(s) mise(s) à jour.`;
+  });
+}
+
+export async function requestDepositAction(_p: ActionState, fd: FormData) {
+  return run('agent', (u) => {
+    svc.requestDeposit(str(fd, 'id'), parseEuros(fd.get('amount'), 'Caution'), u.email);
+    return 'Empreinte demandée : le client peut la déposer depuis son lien de suivi.';
+  });
+}
+
+export async function tpeDepositAction(_p: ActionState, fd: FormData) {
+  return run('agent', (u) => {
+    svc.recordTpeDeposit(str(fd, 'id'), { amountCents: parseEuros(fd.get('amount'), 'Caution'), tpeRef: str(fd, 'tpeRef'), last4: str(fd, 'last4') }, u.email);
+    return 'Caution TPE enregistrée.';
+  });
+}
+
+export async function captureDepositAction(_p: ActionState, fd: FormData) {
+  return run('responsable', async (u) => {
+    await svc.captureDeposit(str(fd, 'id'), required(parseEuros(fd.get('amount')), 'Montant'), str(fd, 'note'), u.email);
+    return 'Caution encaissée.';
+  });
+}
+
+export async function releaseDepositAction(_p: ActionState, fd: FormData) {
+  return run('agent', async (u) => {
+    await svc.releaseDeposit(str(fd, 'id'), u.email);
+    return 'Caution libérée.';
+  });
+}
+
+export async function dossierAction(_p: ActionState, fd: FormData) {
+  return run('agent', (u) => svc.updateDossier(str(fd, 'id'), { licenseChecked: on(fd, 'licenseChecked'), idChecked: on(fd, 'idChecked') }, u.email));
+}
+
+export async function departureAction(_p: ActionState, fd: FormData) {
+  return run('agent', (u) => {
+    svc.recordDeparture(str(fd, 'id'), { km: required(parseIntOrNull(fd.get('km'), 'Kilométrage'), 'Kilométrage'), fuel: str(fd, 'fuel') }, u.email);
+    return 'Départ enregistré.';
+  });
+}
+
+export async function returnAction(_p: ActionState, fd: FormData) {
+  return run('agent', (u) => {
+    svc.recordReturn(str(fd, 'id'), { km: required(parseIntOrNull(fd.get('km'), 'Kilométrage'), 'Kilométrage'), fuel: str(fd, 'fuel'), notes: str(fd, 'notes') }, u.email);
+    return 'Retour enregistré.';
+  });
+}
+
+export async function closeAction(_p: ActionState, fd: FormData) {
+  return run('responsable', (u) => {
+    svc.closeReservation(str(fd, 'id'), u.email);
+    return 'Réservation clôturée.';
+  });
+}
+
+// ── Véhicules ──
+function vehicleInput(fd: FormData): svc.VehicleInput {
+  const lift = str(fd, 'tailLift');
+  const volume = str(fd, 'volumeM3').replace(',', '.');
+  if (volume && !/^\d{1,3}(\.\d{1,2})?$/.test(volume)) throw new AppError('Volume : valeur invalide.');
+  return {
+    name: str(fd, 'name'),
+    category: str(fd, 'category') as VehicleCategory,
+    confirmed: on(fd, 'confirmed'),
+    note: orNull(str(fd, 'note')),
+    description: orNull(str(fd, 'description')),
+    pricePerDayCents: parseEuros(fd.get('price'), 'Prix par jour'),
+    depositCents: parseEuros(fd.get('deposit'), 'Caution'), // vide = inconnue, jamais 0
+    includedKmPerDay: parseIntOrNull(fd.get('includedKm'), 'Kilométrage inclus'),
+    extraKmCents: parseEuros(fd.get('extraKm'), 'Prix du km supplémentaire'),
+    seats: parseIntOrNull(fd.get('seats'), 'Places'),
+    fuel: orNull(str(fd, 'fuel')),
+    license: orNull(str(fd, 'license')),
+    volumeM3: volume ? parseFloat(volume) : null,
+    payloadKg: parseIntOrNull(fd.get('payloadKg'), 'Charge utile'),
+    tailLift: lift === 'oui' ? true : lift === 'non' ? false : null,
+  };
+}
+
+export async function createVehicleAction(_p: ActionState, fd: FormData): Promise<ActionState> {
+  const id = str(fd, 'id').toUpperCase();
+  try {
+    const u = await requireUserForAction('responsable');
+    svc.createVehicle(id, vehicleInput(fd), u.email);
+  } catch (e) {
+    return failure(e);
+  }
+  revalidatePath('/admin', 'layout');
+  redirect(`/admin/vehicules/${id}`);
+}
+
+export async function updateVehicleAction(_p: ActionState, fd: FormData) {
+  return run('responsable', (u) => svc.updateVehicle(str(fd, 'id'), vehicleInput(fd), u.email));
+}
+
+export async function publishVehicleAction(_p: ActionState, fd: FormData) {
+  return run('responsable', (u) => {
+    const publish = str(fd, 'publish') === '1';
+    svc.setVehiclePublished(str(fd, 'id'), publish, u.email);
+    revalidatePath('/', 'layout');
+    return publish ? 'Véhicule publié.' : 'Véhicule dépublié.';
+  });
+}
+
+export async function addPhotoAction(_p: ActionState, fd: FormData) {
+  return run('responsable', (u) => {
+    svc.addVehiclePhoto(str(fd, 'id'), { url: str(fd, 'url'), credit: str(fd, 'credit'), license: str(fd, 'license'), sourceUrl: orNull(str(fd, 'sourceUrl')) }, u.email);
+    return 'Photo ajoutée.';
+  });
+}
+
+export async function photoOpAction(_p: ActionState, fd: FormData) {
+  return run('responsable', (u) => svc.changeVehiclePhoto(str(fd, 'id'), Number(str(fd, 'index')), str(fd, 'op') as 'delete' | 'up' | 'down', u.email));
+}
+
+// ── Planning ──
+export async function addBlockAction(_p: ActionState, fd: FormData) {
+  return run('agent', (u) => {
+    svc.addBlock({ vehicleId: str(fd, 'vehicleId'), startUtc: parseParisInput(str(fd, 'debut')), endUtc: parseParisInput(str(fd, 'fin')), reason: str(fd, 'reason') }, u.email);
+    return 'Blocage ajouté.';
+  });
+}
+
+export async function removeBlockAction(_p: ActionState, fd: FormData) {
+  return run('agent', (u) => svc.removeBlock(str(fd, 'blockId'), u.email));
+}
+
+// ── Paramètres, options, utilisateurs, demandes ──
+export async function settingsAction(_p: ActionState, fd: FormData) {
+  return run('responsable', (u) => {
+    const vat = str(fd, 'vat');
+    svc.updateSettings(
+      {
+        agency: {
+          name: str(fd, 'name'),
+          legalName: orNull(str(fd, 'legalName')),
+          address: str(fd, 'address'),
+          zip: str(fd, 'zip'),
+          city: str(fd, 'city'),
+          phone: orNull(str(fd, 'phone')),
+          email: orNull(str(fd, 'email')),
+          hours: orNull(str(fd, 'hours')),
+          siret: orNull(str(fd, 'siret')),
+        },
+        paymentMode: str(fd, 'paymentMode') as 'integral' | 'acompte',
+        advancePercent: required(parseIntOrNull(fd.get('advancePercent'), 'Acompte'), 'Acompte'),
+        depositAuthLeadDays: required(parseIntOrNull(fd.get('leadDays'), 'Délai'), 'Délai'),
+        depositAuthValidityDays: required(parseIntOrNull(fd.get('validityDays'), 'Validité'), 'Validité'),
+        prepMinutes: required(parseIntOrNull(fd.get('prepMinutes'), 'Préparation'), 'Préparation'),
+        pricesIncludeVat: vat === 'ttc' ? true : vat === 'ht' ? false : null,
+      },
+      u.email,
+    );
+    revalidatePath('/', 'layout');
+  });
+}
+
+export async function optionAction(_p: ActionState, fd: FormData) {
+  return run('responsable', (u) =>
+    svc.saveOption({ id: orNull(str(fd, 'optionId')), label: str(fd, 'label'), priceCents: parseEuros(fd.get('price'), 'Prix'), mode: str(fd, 'mode') === 'jour' ? 'jour' : 'forfait', active: on(fd, 'active') }, u.email),
+  );
+}
+
+export async function createUserAction(_p: ActionState, fd: FormData) {
+  return run('admin', (u) => {
+    svc.createUser({ email: str(fd, 'email'), name: str(fd, 'name'), role: str(fd, 'role') as Role, password: String(fd.get('password') ?? '') }, u.email);
+    return 'Utilisateur créé.';
+  });
+}
+
+export async function updateUserAction(_p: ActionState, fd: FormData) {
+  return run('admin', (u) => svc.updateUser(str(fd, 'userId'), { role: str(fd, 'role') as Role, active: on(fd, 'active') }, u));
+}
+
+export async function driverRequestStatusAction(_p: ActionState, fd: FormData) {
+  return run('agent', (u) => svc.markDriverRequest(str(fd, 'requestId'), str(fd, 'status') === 'traitee' ? 'traitee' : 'nouvelle', u.email));
+}

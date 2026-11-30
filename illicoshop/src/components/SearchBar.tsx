@@ -28,6 +28,7 @@ export function SearchBar({
   agencyLabel,
   submitLabel = 'Voir les véhicules',
   hidden = {},
+  stacked = false,
 }: {
   debut: string;
   fin: string;
@@ -37,6 +38,7 @@ export function SearchBar({
   agencyLabel?: string;
   submitLabel?: string;
   hidden?: Record<string, string>;
+  stacked?: boolean;
 }) {
   const [tab, setTab] = useState<Tab>('utilitaires');
   const [sd, setSd] = useState(debut.slice(0, 10));
@@ -51,7 +53,7 @@ export function SearchBar({
   return (
     <div className="text-ink">
       {tabs && (
-        <div className="mb-3 flex gap-1.5" role="tablist" aria-label="Type de location">
+        <div className="-mx-1 mb-3 flex gap-1 overflow-x-auto px-1 sm:gap-1.5" role="tablist" aria-label="Type de location">
           {(
             [
               ['utilitaires', 'Utilitaires', 'truck'],
@@ -65,7 +67,7 @@ export function SearchBar({
               role="tab"
               aria-selected={tab === id}
               onClick={() => setTab(id)}
-              className={`flex cursor-pointer items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition ${tab === id ? 'bg-ink text-white' : 'text-ink/70 hover:bg-ink/5'}`}
+              className={`flex cursor-pointer items-center gap-2 rounded-full px-3 py-2 text-sm font-semibold whitespace-nowrap transition sm:px-4 ${tab === id ? 'bg-ink text-white' : 'text-ink/70 hover:bg-ink/5'}`}
             >
               <Icon name={icon} className="size-4" />
               {label}
@@ -84,7 +86,7 @@ export function SearchBar({
           </Link>
         </div>
       ) : (
-        <form method="get" action={tab === 'remorques' ? '/remorques' : action} className="grid gap-2.5 lg:grid-cols-[1.2fr_1fr_1fr_auto]">
+        <form method="get" action={tab === 'remorques' ? '/remorques' : action} className={`grid gap-2.5 ${stacked ? '' : agencyLabel ? 'lg:grid-cols-[1.2fr_1fr_1fr_auto]' : 'lg:grid-cols-[1fr_1fr_auto]'}`}>
           {Object.entries(hidden).map(([k, v]) => (
             <input key={k} type="hidden" name={k} value={v} />
           ))}
@@ -105,7 +107,7 @@ export function SearchBar({
               ['Retour', ed, et, 'ed'],
             ] as const
           ).map(([label, date, time, key]) => (
-            <fieldset key={key} className={`${cell} ${agencyLabel ? '' : 'lg:col-span-1'}`}>
+            <fieldset key={key} className={cell}>
               <legend className="sr-only">{label}</legend>
               <span className="label !mb-0.5" aria-hidden="true">
                 {label}
@@ -136,7 +138,7 @@ export function SearchBar({
               </div>
             </fieldset>
           ))}
-          <button type="submit" className={`btn btn-primary btn-lg ${agencyLabel ? '' : 'lg:col-start-4'}`}>
+          <button type="submit" className={stacked ? 'btn btn-outline' : 'btn btn-primary btn-lg'}>
             {submitLabel}
           </button>
         </form>

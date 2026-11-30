@@ -109,8 +109,8 @@ export default async function VehiclePage({ params, searchParams }: Props) {
         <aside className="lg:sticky lg:top-24 lg:self-start">
           <div className="card p-6">
             <h2 className="text-xl font-bold">Votre location</h2>
-            <div className="mt-4 [&_form]:!grid-cols-1">
-              <SearchBar debut={period.debut} fin={period.fin} minDate={todayParis()} action={`/vehicule/${v.id}`} submitLabel="Recalculer" />
+            <div className="mt-4">
+              <SearchBar debut={period.debut} fin={period.fin} minDate={todayParis()} action={`/vehicule/${v.id}`} submitLabel="Recalculer le prix" stacked />
             </div>
 
             {period.error ? (
