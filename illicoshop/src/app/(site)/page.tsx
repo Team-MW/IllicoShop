@@ -24,8 +24,9 @@ const PROMISES: { icon: IconName; title: string; text: string }[] = [
 ];
 
 export const metadata = pageMeta({
-  title: 'Location d’utilitaires à Colomiers, près de Toulouse | IllicoShop',
-  description: 'Louez un fourgon, un camion avec hayon ou un camion porteur à Colomiers, aux portes de Toulouse. Disponibilités et prix total en ligne, réservation en quelques minutes.',
+  title: 'Location d’utilitaires à Colomiers et Toulouse | IllicoShop',
+  absoluteTitle: true,
+  description: 'Louez un fourgon, un camion avec hayon ou un camion porteur à Colomiers, aux portes de Toulouse. Prix total affiché, réservation en ligne en quelques minutes.',
   path: '/',
   image: '/vehicles/renault-master-1.jpg',
 });
@@ -64,10 +65,6 @@ export default async function HomePage() {
       <section className="on-dark relative overflow-hidden bg-ink text-white">
         <div className="pointer-events-none absolute -top-40 -right-40 size-[36rem] rounded-full bg-lime/10 blur-3xl" aria-hidden="true" />
         <div className="container-page relative pt-10 pb-28 sm:pt-20 sm:pb-36">
-          <p className="mb-5 inline-flex items-center gap-2 rounded-full border border-white/15 px-3.5 py-1.5 text-xs font-semibold text-white/80">
-            <Icon name="pin" className="size-3.5 text-lime" />
-            {a.city} · secteur Toulouse
-          </p>
           <h1 className="max-w-3xl text-[2.35rem] leading-[1.05] font-extrabold sm:text-6xl">
             Location d’utilitaires à Colomiers, <span className="text-lime">illico.</span>
           </h1>

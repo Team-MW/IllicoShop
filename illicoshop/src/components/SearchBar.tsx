@@ -47,7 +47,7 @@ export function SearchBar({
   const [et, setEt] = useState(fin.slice(11, 16));
   const slots = (current: string) => (SLOTS.includes(current) ? SLOTS : [...SLOTS, current].sort());
 
-  const field = 'min-h-8 w-full min-w-0 bg-transparent text-base font-semibold text-ink focus:outline-none lg:text-sm';
+  const field = 'min-h-8 bg-transparent text-base font-semibold text-ink focus:outline-none lg:text-sm';
   const cell = 'rounded-xl border border-line bg-white px-3.5 py-2.5 focus-within:border-ink';
 
   return (
@@ -119,7 +119,7 @@ export function SearchBar({
               <span className="label !mb-0.5" aria-hidden="true">
                 {label}
               </span>
-              <div className="flex flex-wrap items-center gap-x-2">
+              <div className="flex flex-wrap items-center gap-x-2 min-[360px]:flex-nowrap">
                 <input
                   type="date"
                   required
@@ -133,9 +133,9 @@ export function SearchBar({
                       if (v && ed <= v) setEd(nextDay(v));
                     } else setEd(v);
                   }}
-                  className={`${field} min-w-36 flex-1`}
+                  className={`${field} min-w-36 flex-1 basis-36 min-[360px]:min-w-0`}
                 />
-                <select aria-label={`Heure de ${label.toLowerCase()}`} value={time} onChange={(e) => (key === 'sd' ? setSt(e.target.value) : setEt(e.target.value))} className={`${field} w-auto flex-1 cursor-pointer min-[360px]:flex-none`}>
+                <select aria-label={`Heure de ${label.toLowerCase()}`} value={time} onChange={(e) => (key === 'sd' ? setSt(e.target.value) : setEt(e.target.value))} className={`${field} flex-1 cursor-pointer min-[360px]:flex-none`}>
                   {slots(time).map((s) => (
                     <option key={s} value={s}>
                       {s.replace(':', ' h ')}

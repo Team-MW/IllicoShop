@@ -3,6 +3,9 @@ import { pageMeta } from '@/lib/seo';
 import Link from 'next/link';
 import { OrConfirm } from '@/components/Badge';
 import { Icon, type IconName } from '@/components/Icon';
+import { Prose, RelatedLinks } from '@/components/ContentPage';
+import { Breadcrumbs, JsonLd } from '@/components/Seo';
+import { getConfig } from '@/lib/config';
 import { getStore } from '@/lib/db';
 
 export const metadata: Metadata = pageMeta({
@@ -23,9 +26,23 @@ export default async function AgencyPage() {
   ];
   return (
     <div className="container-page max-w-4xl pt-8 sm:pt-12">
-      <p className="eyebrow">L’agence</p>
-      <h1 className="mt-2 text-3xl font-extrabold sm:text-4xl">{a.name}, à Colomiers</h1>
-      <p className="mt-3 max-w-2xl text-muted">Le retrait et le retour des véhicules se font à l’agence, dans le secteur de Toulouse.</p>
+      <JsonLd
+        data={{
+          '@context': 'https://schema.org',
+          '@type': 'AutoRental',
+          '@id': `${getConfig().publicUrl}/#agence`,
+          name: a.name,
+          url: `${getConfig().publicUrl}/agence`,
+          address: { '@type': 'PostalAddress', streetAddress: a.address, postalCode: a.zip, addressLocality: a.city, addressRegion: 'Occitanie', addressCountry: 'FR' },
+          ...(a.phone ? { telephone: a.phone } : {}),
+          ...(a.email ? { email: a.email } : {}),
+          ...(a.hours ? { openingHours: a.hours } : {}),
+        }}
+      />
+      <Breadcrumbs items={[{ label: 'L’agence' }]} />
+      <p className="eyebrow mt-5">L’agence</p>
+      <h1 className="mt-2 text-3xl font-extrabold sm:text-4xl">Agence de location d’utilitaires à {a.city}</h1>
+      <p className="mt-3 max-w-2xl text-muted">L’agence {a.name} loue des fourgons, un camion avec hayon et des camions porteurs. Le retrait et le retour des véhicules se font sur place, dans l’ouest de l’agglomération toulousaine.</p>
       <div className="mt-8 grid gap-6 md:grid-cols-2">
         <dl className="card divide-y divide-line">
           {rows.map((r) => (
@@ -75,6 +92,36 @@ export default async function AgencyPage() {
           ))}
         </ul>
       </section>
+      <div className="mt-12 [&>div]:px-0">
+        <Prose>
+          <h2>Venir à l’agence</h2>
+          <p>
+            L’agence se trouve {a.address}, {a.zip} {a.city}. Colomiers jouxte Toulouse par l’ouest : l’agence est donc facilement accessible depuis Toulouse, Blagnac, Tournefeuille, Cornebarrieu, Pibrac ou Plaisance-du-Touch. Le bouton « Voir sur
+            la carte » ci-dessus ouvre l’itinéraire.
+          </p>
+          <h2>Ce que vous pouvez louer</h2>
+          <ul>
+            <li>
+              des <Link href="/location-fourgon">fourgons</Link> qui se conduisent avec le permis B ;
+            </li>
+            <li>
+              un <Link href="/location-camion-hayon">camion caisse avec hayon élévateur</Link> ;
+            </li>
+            <li>
+              des <Link href="/location-camion">camions porteurs</Link>, avec un permis poids lourd ;
+            </li>
+            <li>
+              un <Link href="/avec-chauffeur">utilitaire avec chauffeur</Link>, sur demande.
+            </li>
+          </ul>
+          <h2>Réserver et suivre sa location</h2>
+          <p>
+            La réservation se fait en ligne depuis la page <Link href="/catalogue">Utilitaires</Link>. Vous recevez un numéro de réservation et un lien de suivi personnel, qui permet de payer en ligne, de déposer la caution et de suivre
+            l’avancement de votre dossier. Si vous avez égaré ce lien, l’agence peut vous le retransmettre. Les réponses aux questions courantes sont réunies dans la <Link href="/faq">foire aux questions</Link>.
+          </p>
+        </Prose>
+      </div>
+      <RelatedLinks current="/agence" />
     </div>
   );
 }

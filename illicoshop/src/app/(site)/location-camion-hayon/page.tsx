@@ -5,7 +5,7 @@ import { pageMeta } from '@/lib/seo';
 const PATH = '/location-camion-hayon';
 
 export const metadata = pageMeta({
-  title: 'Location de camion avec hayon à Colomiers (Toulouse)',
+  title: 'Location de camion avec hayon à Colomiers',
   description: 'Louez un camion caisse avec hayon élévateur à Colomiers, près de Toulouse : idéal pour un déménagement ou des charges lourdes. Réservation en ligne.',
   path: PATH,
 });

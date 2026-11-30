@@ -6,7 +6,7 @@ const PATH = '/guide/permis-utilitaire';
 const TITLE = 'Quel permis pour conduire un utilitaire ?';
 const INTRO = 'Fourgon, camion caisse, poids lourd : le permis nécessaire dépend du poids du véhicule, pas de sa taille. Le point sur les règles en France.';
 
-export const metadata = pageMeta({ title: 'Quel permis pour conduire un utilitaire ou un camion ?', description: 'Permis B jusqu’à 3,5 tonnes, C1 jusqu’à 7,5 tonnes, C au-delà : quel permis faut-il pour louer et conduire un fourgon, un camion caisse ou un poids lourd ?', path: PATH });
+export const metadata = pageMeta({ title: 'Quel permis pour conduire un utilitaire ?', description: 'Permis B jusqu’à 3,5 tonnes, C1 jusqu’à 7,5 tonnes, C au-delà : quel permis faut-il pour louer et conduire un fourgon, un camion caisse ou un poids lourd ?', path: PATH });
 
 export default function Page() {
   return (

@@ -49,7 +49,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!v) return { title: 'Véhicule introuvable', robots: { index: false } };
   const price = v.pricePerDayCents !== null ? ` dès ${euro(v.pricePerDayCents)} par jour` : '';
   return pageMeta({
-    title: `Location ${v.name} à Colomiers (Toulouse)`,
+    title: `Location ${v.name} à Colomiers`,
     description: `Louez un ${v.name} à Colomiers, près de Toulouse${price}. ${v.description ?? ''}`.trim().slice(0, 158),
     path: `/vehicule/${v.id}`,
     image: v.photos[0]?.url,

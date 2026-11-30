@@ -6,7 +6,7 @@ const PATH = '/guide/quel-utilitaire-choisir';
 const TITLE = 'Quel utilitaire choisir ?';
 const INTRO = 'Trop petit, vous multipliez les allers-retours ; trop grand, vous payez et conduisez plus que nécessaire. Voici les repères pour choisir le bon véhicule du premier coup.';
 
-export const metadata = pageMeta({ title: 'Quel utilitaire choisir ? Volumes et types de véhicules', description: 'Fourgon, camion caisse, hayon : comment choisir son utilitaire de location selon le volume à transporter, le poids des objets et son permis.', path: PATH });
+export const metadata = pageMeta({ title: 'Quel utilitaire choisir ? Volumes et véhicules', description: 'Fourgon, camion caisse, hayon : comment choisir son utilitaire de location selon le volume à transporter, le poids des objets et son permis.', path: PATH });
 
 export default function Page() {
   return (

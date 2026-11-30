@@ -6,7 +6,7 @@ const PATH = '/guide/preparer-sa-location';
 const TITLE = 'Bien préparer sa location d’utilitaire';
 const INTRO = 'Du choix des dates au retour des clés : la marche à suivre pour une location sans stress et sans mauvaise surprise.';
 
-export const metadata = pageMeta({ title: 'Bien préparer sa location d’utilitaire : la liste à suivre', description: 'Documents à apporter, état des lieux, chargement, conduite, carburant, retour : tous nos conseils pour préparer la location d’un fourgon ou d’un camion.', path: PATH });
+export const metadata = pageMeta({ title: 'Bien préparer sa location d’utilitaire', description: 'Documents à apporter, état des lieux, chargement, conduite, carburant, retour : tous nos conseils pour préparer la location d’un fourgon ou d’un camion.', path: PATH });
 
 export default function Page() {
   return (

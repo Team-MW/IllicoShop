@@ -6,7 +6,7 @@ const PATH = '/guide/caution-location-utilitaire';
 const TITLE = 'Caution d’une location d’utilitaire : comment ça marche ?';
 const INTRO = 'La caution inquiète souvent, à tort : il ne s’agit pas d’un paiement, mais d’une simple garantie. Explications sur l’empreinte bancaire et son déroulement.';
 
-export const metadata = pageMeta({ title: 'Caution d’une location d’utilitaire : l’empreinte bancaire expliquée', description: 'Comment fonctionne la caution d’une location de véhicule : empreinte bancaire non débitée, moment du dépôt, libération au retour, cas d’encaissement.', path: PATH });
+export const metadata = pageMeta({ title: 'Caution de location : l’empreinte bancaire', description: 'Comment fonctionne la caution d’une location de véhicule : empreinte bancaire non débitée, moment du dépôt, libération au retour, cas d’encaissement.', path: PATH });
 
 export default function Page() {
   return (

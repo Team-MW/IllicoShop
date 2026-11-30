@@ -4,7 +4,7 @@ import { pageMeta } from '@/lib/seo';
 import { Listing } from '@/components/Listing';
 
 export const metadata: Metadata = pageMeta({
-  title: 'Utilitaires à louer à Colomiers : fourgons et camions',
+  title: 'Utilitaires à louer à Colomiers, près de Toulouse',
   description: 'Tous nos utilitaires à louer à Colomiers, près de Toulouse : fourgons, camion avec hayon, camions porteurs. Disponibilité et prix total selon vos dates.',
   path: '/catalogue',
   image: '/vehicles/peugeot-boxer-1.jpg',

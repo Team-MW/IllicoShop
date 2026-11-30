@@ -7,13 +7,14 @@ export const SITE_NAME = 'IllicoShop';
  * L'adresse canonique ignore les paramètres de recherche (dates, filtres) : une seule adresse
  * par page est proposée aux moteurs de recherche.
  */
-export function pageMeta({ title, description, path, image, index = true }: { title: string; description: string; path: string; image?: string; index?: boolean }): Metadata {
+export function pageMeta({ title, description, path, image = '/opengraph-image', index = true, absoluteTitle = false }: { title: string; description: string; path: string; image?: string; index?: boolean; absoluteTitle?: boolean }): Metadata {
   return {
-    title,
+    // Le nom du site est ajouté automatiquement au titre, sauf si la page fournit son titre complet.
+    title: absoluteTitle ? { absolute: title } : title,
     description,
     alternates: { canonical: path },
     robots: index ? undefined : { index: false, follow: true },
-    openGraph: { type: 'website', locale: 'fr_FR', siteName: SITE_NAME, title, description, url: path, ...(image ? { images: [{ url: image }] } : {}) },
-    twitter: { card: 'summary_large_image', title, description, ...(image ? { images: [image] } : {}) },
+    openGraph: { type: 'website', locale: 'fr_FR', siteName: SITE_NAME, title, description, url: path, images: [{ url: image }] },
+    twitter: { card: 'summary_large_image', title, description, images: [image] },
   };
 }

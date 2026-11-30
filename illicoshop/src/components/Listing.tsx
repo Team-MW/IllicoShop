@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { SearchBar } from './SearchBar';
+import { Breadcrumbs } from './Seo';
 import { VehicleCard } from './VehicleCard';
 import { getStore } from '@/lib/db';
 import { CATEGORY_LABEL } from '@/lib/format';
@@ -37,9 +38,10 @@ export async function Listing({
 
   return (
     <>
-      <section className="on-dark bg-ink pt-7 pb-20 text-white sm:pt-10 sm:pb-24">
+      <section className="on-dark bg-ink pt-4 pb-20 text-white sm:pt-6 sm:pb-24">
         <div className="container-page">
-          <h1 className="text-3xl font-extrabold sm:text-4xl">{title}</h1>
+          <Breadcrumbs items={[{ label: title }]} dark />
+          <h1 className="mt-4 text-3xl font-extrabold sm:text-4xl">{title}</h1>
           {!period.error && (
             <p className="mt-2 text-sm text-white/60">
               Du {fmtDateTime(period.startUtc!)} au {fmtDateTime(period.endUtc!)}
