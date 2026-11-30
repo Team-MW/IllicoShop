@@ -13,18 +13,18 @@ import { offerFor } from '@/lib/site';
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 
 // Un brouillon (véhicule proposé, non confirmé) n'est jamais visible publiquement.
-const findPublished = (id: string) => getStore().read().vehicles.find((v) => v.id === id && v.status === 'publie');
+const findPublished = async (id: string) => (await getStore().read()).vehicles.find((v) => v.id === id && v.status === 'publie');
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const v = findPublished((await params).id);
+  const v = await findPublished((await params).id);
   if (!v) return { title: 'Véhicule introuvable' };
   return { title: `${v.name} — location à Colomiers`, description: v.description ?? undefined, alternates: { canonical: `/vehicule/${v.id}` } };
 }
 
 export default async function VehiclePage({ params, searchParams }: Props) {
-  const v = findPublished((await params).id);
+  const v = await findPublished((await params).id);
   if (!v) notFound();
-  const db = getStore().read();
+  const db = (await getStore().read());
   const period = readPeriod(await searchParams);
   const { available, quote } = offerFor(db, v, period);
   const kind = v.category === 'remorque' ? 'trailer' : 'van';

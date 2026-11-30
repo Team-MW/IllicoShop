@@ -7,7 +7,7 @@ import { currentSessionHash, login, logout, requireUserForAction } from '@/lib/a
 import { parseEuros, parseIntOrNull } from '@/lib/format';
 import * as svc from '@/lib/services';
 import { parseParisInput } from '@/lib/time';
-import { AppError, type ReservationStatus, type Role, type User, type VehicleCategory } from '@/lib/types';
+import { AppError, type DocumentKind, type ReservationStatus, type Role, type User, type VehicleCategory } from '@/lib/types';
 
 // Chaque action revérifie la session et le rôle minimum côté serveur.
 
@@ -50,7 +50,7 @@ export async function logoutAction(): Promise<void> {
 export async function changePasswordAction(_p: ActionState, fd: FormData) {
   return run('chauffeur', async (u) => {
     if (String(fd.get('next')) !== String(fd.get('confirm'))) throw new AppError('Les deux mots de passe ne correspondent pas.');
-    svc.changePassword(u.id, String(fd.get('current') ?? ''), String(fd.get('next') ?? ''), await currentSessionHash());
+    await svc.changePassword(u.id, String(fd.get('current') ?? ''), String(fd.get('next') ?? ''), await currentSessionHash());
     return 'Mot de passe modifié.';
   });
 }
@@ -60,7 +60,7 @@ export async function createReservationAdminAction(_p: ActionState, fd: FormData
   let id: string;
   try {
     const u = await requireUserForAction('agent');
-    id = svc.createReservation({
+    id = (await svc.createReservation({
       vehicleId: str(fd, 'vehicleId'),
       startUtc: parseParisInput(str(fd, 'debut')),
       endUtc: parseParisInput(str(fd, 'fin')),
@@ -69,7 +69,7 @@ export async function createReservationAdminAction(_p: ActionState, fd: FormData
       idempotencyKey: str(fd, 'idem') || null,
       source: 'agence',
       actor: u.email,
-    }).id;
+    })).id;
   } catch (e) {
     return failure(e);
   }
@@ -78,12 +78,12 @@ export async function createReservationAdminAction(_p: ActionState, fd: FormData
 }
 
 export async function setStatusAction(_p: ActionState, fd: FormData) {
-  return run('agent', (u) => svc.setReservationStatus(str(fd, 'id'), str(fd, 'to') as ReservationStatus, u.email, orNull(str(fd, 'note'))));
+  return run('agent', async (u) => await svc.setReservationStatus(str(fd, 'id'), str(fd, 'to') as ReservationStatus, u.email, orNull(str(fd, 'note'))));
 }
 
 export async function tpePaymentAction(_p: ActionState, fd: FormData) {
-  return run('agent', (u) => {
-    svc.recordTpePayment(str(fd, 'id'), { amountCents: required(parseEuros(fd.get('amount')), 'Montant'), tpeRef: str(fd, 'tpeRef'), last4: str(fd, 'last4') }, u.email);
+  return run('agent', async (u) => {
+    await svc.recordTpePayment(str(fd, 'id'), { amountCents: required(parseEuros(fd.get('amount')), 'Montant'), tpeRef: str(fd, 'tpeRef'), last4: str(fd, 'last4') }, u.email);
     return 'Paiement TPE enregistré (à rapprocher).';
   });
 }
@@ -96,11 +96,11 @@ export async function refundAction(_p: ActionState, fd: FormData) {
 }
 
 export async function reconcileAction(_p: ActionState, fd: FormData) {
-  return run('agent', (u) => svc.reconcileRecord(str(fd, 'recordId'), u.email));
+  return run('agent', async (u) => await svc.reconcileRecord(str(fd, 'recordId'), u.email));
 }
 
 export async function resolveAlertAction(_p: ActionState, fd: FormData) {
-  return run('responsable', (u) => svc.resolveAlert(str(fd, 'alertId'), u.email));
+  return run('responsable', async (u) => await svc.resolveAlert(str(fd, 'alertId'), u.email));
 }
 
 export async function syncAction(_p: ActionState, _fd: FormData) {
@@ -111,15 +111,15 @@ export async function syncAction(_p: ActionState, _fd: FormData) {
 }
 
 export async function requestDepositAction(_p: ActionState, fd: FormData) {
-  return run('agent', (u) => {
-    svc.requestDeposit(str(fd, 'id'), parseEuros(fd.get('amount'), 'Caution'), u.email);
+  return run('agent', async (u) => {
+    await svc.requestDeposit(str(fd, 'id'), parseEuros(fd.get('amount'), 'Caution'), u.email);
     return 'Empreinte demandée : le client peut la déposer depuis son lien de suivi.';
   });
 }
 
 export async function tpeDepositAction(_p: ActionState, fd: FormData) {
-  return run('agent', (u) => {
-    svc.recordTpeDeposit(str(fd, 'id'), { amountCents: parseEuros(fd.get('amount'), 'Caution'), tpeRef: str(fd, 'tpeRef'), last4: str(fd, 'last4') }, u.email);
+  return run('agent', async (u) => {
+    await svc.recordTpeDeposit(str(fd, 'id'), { amountCents: parseEuros(fd.get('amount'), 'Caution'), tpeRef: str(fd, 'tpeRef'), last4: str(fd, 'last4') }, u.email);
     return 'Caution TPE enregistrée.';
   });
 }
@@ -139,27 +139,75 @@ export async function releaseDepositAction(_p: ActionState, fd: FormData) {
 }
 
 export async function dossierAction(_p: ActionState, fd: FormData) {
-  return run('agent', (u) => svc.updateDossier(str(fd, 'id'), { licenseChecked: on(fd, 'licenseChecked'), idChecked: on(fd, 'idChecked') }, u.email));
+  return run('agent', async (u) => await svc.updateDossier(str(fd, 'id'), { licenseChecked: on(fd, 'licenseChecked'), idChecked: on(fd, 'idChecked') }, u.email));
 }
 
 export async function departureAction(_p: ActionState, fd: FormData) {
-  return run('agent', (u) => {
-    svc.recordDeparture(str(fd, 'id'), { km: required(parseIntOrNull(fd.get('km'), 'Kilométrage'), 'Kilométrage'), fuel: str(fd, 'fuel') }, u.email);
+  return run('agent', async (u) => {
+    await svc.recordDeparture(str(fd, 'id'), { km: required(parseIntOrNull(fd.get('km'), 'Kilométrage'), 'Kilométrage'), fuel: str(fd, 'fuel') }, u.email);
     return 'Départ enregistré.';
   });
 }
 
 export async function returnAction(_p: ActionState, fd: FormData) {
-  return run('agent', (u) => {
-    svc.recordReturn(str(fd, 'id'), { km: required(parseIntOrNull(fd.get('km'), 'Kilométrage'), 'Kilométrage'), fuel: str(fd, 'fuel'), notes: str(fd, 'notes') }, u.email);
+  return run('agent', async (u) => {
+    await svc.recordReturn(str(fd, 'id'), { km: required(parseIntOrNull(fd.get('km'), 'Kilométrage'), 'Kilométrage'), fuel: str(fd, 'fuel'), notes: str(fd, 'notes') }, u.email);
     return 'Retour enregistré.';
   });
 }
 
 export async function closeAction(_p: ActionState, fd: FormData) {
-  return run('responsable', (u) => {
-    svc.closeReservation(str(fd, 'id'), u.email);
+  return run('responsable', async (u) => {
+    await svc.closeReservation(str(fd, 'id'), u.email);
     return 'Réservation clôturée.';
+  });
+}
+
+// ── Fiche client, pièces du dossier, contrat ──
+export async function updateCustomerAction(_p: ActionState, fd: FormData) {
+  return run('agent', async (u) => {
+    await svc.updateCustomer(
+      str(fd, 'id'),
+      {
+        name: str(fd, 'name'),
+        email: str(fd, 'email'),
+        phone: str(fd, 'phone'),
+        licenseNumber: str(fd, 'licenseNumber'),
+        address: str(fd, 'address'),
+        birthDate: str(fd, 'birthDate'),
+        birthPlace: str(fd, 'birthPlace'),
+        licenseDate: str(fd, 'licenseDate'),
+        licensePlace: str(fd, 'licensePlace'),
+        idNumber: str(fd, 'idNumber'),
+      },
+      u.email,
+    );
+    return 'Fiche client enregistrée.';
+  });
+}
+
+export async function uploadDocumentAction(_p: ActionState, fd: FormData) {
+  return run('agent', async (u) => {
+    const file = fd.get('file');
+    if (!(file instanceof File) || file.size === 0) throw new AppError('Choisissez un fichier.');
+    if (file.size > svc.MAX_DOCUMENT_BYTES) throw new AppError('Fichier trop volumineux (4 Mo maximum).');
+    await svc.addDocument(str(fd, 'id'), { kind: str(fd, 'kind') as DocumentKind, name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) }, u.email);
+    return 'Document déposé.';
+  });
+}
+
+export async function removeDocumentAction(_p: ActionState, fd: FormData) {
+  return run('responsable', async (u) => {
+    await svc.removeDocument(str(fd, 'id'), str(fd, 'docId'), u.email);
+    return 'Document supprimé.';
+  });
+}
+
+export async function contractSignedAction(_p: ActionState, fd: FormData) {
+  return run('agent', async (u) => {
+    const signed = str(fd, 'signed') === '1';
+    await svc.setContractSigned(str(fd, 'id'), signed, u.email);
+    return signed ? 'Contrat marqué comme signé.' : 'Signature annulée.';
   });
 }
 
@@ -184,6 +232,7 @@ function vehicleInput(fd: FormData): svc.VehicleInput {
     volumeM3: volume ? parseFloat(volume) : null,
     payloadKg: parseIntOrNull(fd.get('payloadKg'), 'Charge utile'),
     tailLift: lift === 'oui' ? true : lift === 'non' ? false : null,
+    plate: orNull(str(fd, 'plate').toUpperCase().slice(0, 15)),
   };
 }
 
@@ -191,7 +240,7 @@ export async function createVehicleAction(_p: ActionState, fd: FormData): Promis
   const id = str(fd, 'id').toUpperCase();
   try {
     const u = await requireUserForAction('responsable');
-    svc.createVehicle(id, vehicleInput(fd), u.email);
+    await svc.createVehicle(id, vehicleInput(fd), u.email);
   } catch (e) {
     return failure(e);
   }
@@ -200,46 +249,46 @@ export async function createVehicleAction(_p: ActionState, fd: FormData): Promis
 }
 
 export async function updateVehicleAction(_p: ActionState, fd: FormData) {
-  return run('responsable', (u) => svc.updateVehicle(str(fd, 'id'), vehicleInput(fd), u.email));
+  return run('responsable', async (u) => await svc.updateVehicle(str(fd, 'id'), vehicleInput(fd), u.email));
 }
 
 export async function publishVehicleAction(_p: ActionState, fd: FormData) {
-  return run('responsable', (u) => {
+  return run('responsable', async (u) => {
     const publish = str(fd, 'publish') === '1';
-    svc.setVehiclePublished(str(fd, 'id'), publish, u.email);
+    await svc.setVehiclePublished(str(fd, 'id'), publish, u.email);
     revalidatePath('/', 'layout');
     return publish ? 'Véhicule publié.' : 'Véhicule dépublié.';
   });
 }
 
 export async function addPhotoAction(_p: ActionState, fd: FormData) {
-  return run('responsable', (u) => {
-    svc.addVehiclePhoto(str(fd, 'id'), { url: str(fd, 'url'), credit: str(fd, 'credit'), license: str(fd, 'license'), sourceUrl: orNull(str(fd, 'sourceUrl')) }, u.email);
+  return run('responsable', async (u) => {
+    await svc.addVehiclePhoto(str(fd, 'id'), { url: str(fd, 'url'), credit: str(fd, 'credit'), license: str(fd, 'license'), sourceUrl: orNull(str(fd, 'sourceUrl')) }, u.email);
     return 'Photo ajoutée.';
   });
 }
 
 export async function photoOpAction(_p: ActionState, fd: FormData) {
-  return run('responsable', (u) => svc.changeVehiclePhoto(str(fd, 'id'), Number(str(fd, 'index')), str(fd, 'op') as 'delete' | 'up' | 'down', u.email));
+  return run('responsable', async (u) => await svc.changeVehiclePhoto(str(fd, 'id'), Number(str(fd, 'index')), str(fd, 'op') as 'delete' | 'up' | 'down', u.email));
 }
 
 // ── Planning ──
 export async function addBlockAction(_p: ActionState, fd: FormData) {
-  return run('agent', (u) => {
-    svc.addBlock({ vehicleId: str(fd, 'vehicleId'), startUtc: parseParisInput(str(fd, 'debut')), endUtc: parseParisInput(str(fd, 'fin')), reason: str(fd, 'reason') }, u.email);
+  return run('agent', async (u) => {
+    await svc.addBlock({ vehicleId: str(fd, 'vehicleId'), startUtc: parseParisInput(str(fd, 'debut')), endUtc: parseParisInput(str(fd, 'fin')), reason: str(fd, 'reason') }, u.email);
     return 'Blocage ajouté.';
   });
 }
 
 export async function removeBlockAction(_p: ActionState, fd: FormData) {
-  return run('agent', (u) => svc.removeBlock(str(fd, 'blockId'), u.email));
+  return run('agent', async (u) => await svc.removeBlock(str(fd, 'blockId'), u.email));
 }
 
 // ── Paramètres, options, utilisateurs, demandes ──
 export async function settingsAction(_p: ActionState, fd: FormData) {
-  return run('responsable', (u) => {
+  return run('responsable', async (u) => {
     const vat = str(fd, 'vat');
-    svc.updateSettings(
+    await svc.updateSettings(
       {
         agency: {
           name: str(fd, 'name'),
@@ -258,6 +307,7 @@ export async function settingsAction(_p: ActionState, fd: FormData) {
         depositAuthValidityDays: required(parseIntOrNull(fd.get('validityDays'), 'Validité'), 'Validité'),
         prepMinutes: required(parseIntOrNull(fd.get('prepMinutes'), 'Préparation'), 'Préparation'),
         pricesIncludeVat: vat === 'ttc' ? true : vat === 'ht' ? false : null,
+        contractTerms: orNull(String(fd.get('contractTerms') ?? '').trim().slice(0, 6000)),
       },
       u.email,
     );
@@ -266,22 +316,22 @@ export async function settingsAction(_p: ActionState, fd: FormData) {
 }
 
 export async function optionAction(_p: ActionState, fd: FormData) {
-  return run('responsable', (u) =>
-    svc.saveOption({ id: orNull(str(fd, 'optionId')), label: str(fd, 'label'), priceCents: parseEuros(fd.get('price'), 'Prix'), mode: str(fd, 'mode') === 'jour' ? 'jour' : 'forfait', active: on(fd, 'active') }, u.email),
+  return run('responsable', async (u) =>
+    await svc.saveOption({ id: orNull(str(fd, 'optionId')), label: str(fd, 'label'), priceCents: parseEuros(fd.get('price'), 'Prix'), mode: str(fd, 'mode') === 'jour' ? 'jour' : 'forfait', active: on(fd, 'active') }, u.email),
   );
 }
 
 export async function createUserAction(_p: ActionState, fd: FormData) {
-  return run('admin', (u) => {
-    svc.createUser({ email: str(fd, 'email'), name: str(fd, 'name'), role: str(fd, 'role') as Role, password: String(fd.get('password') ?? '') }, u.email);
+  return run('admin', async (u) => {
+    await svc.createUser({ email: str(fd, 'email'), name: str(fd, 'name'), role: str(fd, 'role') as Role, password: String(fd.get('password') ?? '') }, u.email);
     return 'Utilisateur créé.';
   });
 }
 
 export async function updateUserAction(_p: ActionState, fd: FormData) {
-  return run('admin', (u) => svc.updateUser(str(fd, 'userId'), { role: str(fd, 'role') as Role, active: on(fd, 'active') }, u));
+  return run('admin', async (u) => await svc.updateUser(str(fd, 'userId'), { role: str(fd, 'role') as Role, active: on(fd, 'active') }, u));
 }
 
 export async function driverRequestStatusAction(_p: ActionState, fd: FormData) {
-  return run('agent', (u) => svc.markDriverRequest(str(fd, 'requestId'), str(fd, 'status') === 'traitee' ? 'traitee' : 'nouvelle', u.email));
+  return run('agent', async (u) => await svc.markDriverRequest(str(fd, 'requestId'), str(fd, 'status') === 'traitee' ? 'traitee' : 'nouvelle', u.email));
 }

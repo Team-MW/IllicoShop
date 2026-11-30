@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { AdminNav } from '@/components/AdminNav';
 import { Logo } from '@/components/SiteChrome';
 import { logoutAction } from '../actions';
 import { requireUser, roleAtLeast } from '@/lib/auth';
@@ -24,7 +25,7 @@ const NAV: { href: string; label: string; min: Role; badge?: 'pending' | 'alerts
 
 export default async function PanelLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser('agent');
-  const db = getStore().read();
+  const db = (await getStore().read());
   const counts = {
     pending: db.reservations.filter((r) => r.status === 'attente_validation').length,
     alerts: db.alerts.filter((a) => !a.resolvedAt).length,
@@ -33,18 +34,11 @@ export default async function PanelLayout({ children }: { children: React.ReactN
   const simulated = paymentProviderName() === 'simulation';
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[16rem_1fr]">
-      <aside className="on-dark bg-ink text-white lg:sticky lg:top-0 lg:h-dvh lg:overflow-y-auto">
+      <aside className="on-dark bg-ink text-white print:hidden lg:sticky lg:top-0 lg:h-dvh lg:overflow-y-auto">
         <div className="flex items-center justify-between p-5">
           <Logo />
         </div>
-        <nav className="flex gap-1 overflow-x-auto px-3 pb-3 lg:flex-col lg:overflow-visible" aria-label="Navigation de l’espace agence">
-          {NAV.filter((n) => roleAtLeast(user.role, n.min)).map((n) => (
-            <Link key={n.href} href={n.href} className="flex items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium whitespace-nowrap text-white/80 hover:bg-white/10 hover:text-white">
-              {n.label}
-              {n.badge && counts[n.badge] > 0 && <span className="rounded-full bg-lime px-2 py-0.5 text-xs font-bold text-ink">{counts[n.badge]}</span>}
-            </Link>
-          ))}
-        </nav>
+        <AdminNav items={NAV.filter((n) => roleAtLeast(user.role, n.min)).map((n) => ({ href: n.href, label: n.label, count: n.badge ? counts[n.badge] : 0 }))} />
         <div className="border-t border-ink-line p-5 text-xs text-white/60">
           <p className="font-semibold text-white">{user.name}</p>
           <p>
@@ -65,16 +59,16 @@ export default async function PanelLayout({ children }: { children: React.ReactN
       </aside>
       <div className="min-w-0">
         {simulated && (
-          <div className="bg-amber-300 px-4 py-2 text-center text-xs font-semibold" role="note">
+          <div className="bg-amber-300 px-4 py-2 text-center text-xs font-semibold print:hidden" role="note">
             Mode {getConfig().mode === 'demo' ? 'démonstration' : ''} — paiements et cautions en ligne simulés (aucune clé Stripe configurée).
           </div>
         )}
         {getConfig().ephemeralStorage && (
-          <div className="bg-red-600 px-4 py-2 text-center text-xs font-semibold text-white" role="alert">
+          <div className="bg-red-600 px-4 py-2 text-center text-xs font-semibold text-white print:hidden" role="alert">
             Stockage temporaire : sur cet hébergement, les données (réservations, comptes, réglages) ne sont pas conservées et peuvent être réinitialisées à tout moment. À utiliser uniquement pour une démonstration.
           </div>
         )}
-        <main className="mx-auto max-w-6xl p-4 pb-20 sm:p-8">{children}</main>
+        <main className="mx-auto max-w-6xl p-4 pb-20 sm:p-8 print:max-w-none print:p-0">{children}</main>
       </div>
     </div>
   );

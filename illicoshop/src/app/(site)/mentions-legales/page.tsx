@@ -5,8 +5,8 @@ import { getStore } from '@/lib/db';
 
 export const metadata: Metadata = { title: 'Mentions légales' };
 
-export default function LegalNoticePage() {
-  const a = getStore().read().settings.agency;
+export default async function LegalNoticePage() {
+  const a = (await getStore().read()).settings.agency;
   return (
     <LegalPage title="Mentions légales">
       <h2>Éditeur du site</h2>

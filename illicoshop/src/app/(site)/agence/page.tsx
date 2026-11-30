@@ -6,8 +6,8 @@ import { getStore } from '@/lib/db';
 
 export const metadata: Metadata = { title: 'L’agence de Colomiers', description: 'Adresse et informations pratiques de l’agence IllicoShop, 3 rue Émile Baudot à Colomiers.' };
 
-export default function AgencyPage() {
-  const a = getStore().read().settings.agency;
+export default async function AgencyPage() {
+  const a = (await getStore().read()).settings.agency;
   const fullAddress = `${a.address}, ${a.zip} ${a.city}`;
   const mapUrl = `https://www.openstreetmap.org/search?query=${encodeURIComponent(fullAddress)}`;
   const rows: { icon: IconName; label: string; value: React.ReactNode }[] = [

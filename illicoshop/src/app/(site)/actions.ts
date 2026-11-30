@@ -13,7 +13,7 @@ export async function createReservationAction(_prev: ActionState, fd: FormData):
   let token: string;
   try {
     if (fd.get('terms') !== 'on') throw new AppError('Vous devez accepter les conditions de location pour réserver.');
-    const res = svc.createReservation({
+    const res = await svc.createReservation({
       vehicleId: str(fd, 'vehicleId'),
       startUtc: parseParisInput(str(fd, 'debut')),
       endUtc: parseParisInput(str(fd, 'fin')),
@@ -55,7 +55,7 @@ export async function depositAction(fd: FormData): Promise<void> {
 export async function simulateAction(fd: FormData): Promise<void> {
   const outcome = str(fd, 'outcome');
   if (outcome !== 'success' && outcome !== 'refused' && outcome !== 'canceled') throw new AppError('Choix invalide.');
-  const returnUrl = svc.completeSimulation(str(fd, 'sid'), outcome);
+  const returnUrl = await svc.completeSimulation(str(fd, 'sid'), outcome);
   const u = new URL(returnUrl);
   redirect(`${u.pathname}${u.search}`);
 }
@@ -64,7 +64,7 @@ export async function driverRequestAction(_prev: ActionState, fd: FormData): Pro
   try {
     if (str(fd, 'site')) return success('Merci, votre demande a bien été envoyée.'); // champ piège anti-robot
     const date = str(fd, 'date');
-    svc.createDriverRequest({
+    await svc.createDriverRequest({
       name: str(fd, 'name'),
       email: str(fd, 'email'),
       phone: str(fd, 'phone'),

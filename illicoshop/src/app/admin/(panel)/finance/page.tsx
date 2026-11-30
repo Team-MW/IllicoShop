@@ -15,7 +15,7 @@ export const metadata: Metadata = { title: 'Paiements et cautions' };
 
 export default async function FinancePage() {
   const user = await requireUser('agent');
-  const db = getStore().read();
+  const db = (await getStore().read());
   const now = Date.now();
   const num = (id: string) => db.reservations.find((r) => r.id === id)?.number ?? '—';
   const ok = db.payments.filter((p) => p.status === 'succeeded');

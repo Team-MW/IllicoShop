@@ -5,8 +5,8 @@ import { getStore } from '@/lib/db';
 
 export const metadata: Metadata = { title: 'Politique de confidentialité' };
 
-export default function PrivacyPage() {
-  const a = getStore().read().settings.agency;
+export default async function PrivacyPage() {
+  const a = (await getStore().read()).settings.agency;
   return (
     <LegalPage title="Politique de confidentialité">
       <h2>Données collectées</h2>

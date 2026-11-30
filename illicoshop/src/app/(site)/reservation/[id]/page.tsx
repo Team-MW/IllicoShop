@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: 'Réserver', robots: { index: false }
 
 export default async function ReservationPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { id } = await params;
-  const db = getStore().read();
+  const db = (await getStore().read());
   const v = db.vehicles.find((x) => x.id === id && x.status === 'publie');
   if (!v) notFound();
   const period = readPeriod(await searchParams);

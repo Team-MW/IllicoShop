@@ -38,6 +38,7 @@ export function VehicleFields({ v }: { v?: Vehicle }) {
           <option value="non">Non</option>
         </select>
       </div>
+      <Field label="Immatriculation" name="plate" defaultValue={v?.plate ?? ''} placeholder="ex. AB-123-CD" hint="Usage interne (contrat). Jamais affichée sur le site." />
       <Field label="Précision affichée au client" name="note" defaultValue={v?.note ?? ''} className="sm:col-span-2" placeholder="ex. Modèle exact à confirmer" />
       <div className="sm:col-span-3">
         <label className="label" htmlFor="description">

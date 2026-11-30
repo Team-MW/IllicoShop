@@ -14,7 +14,7 @@ export const metadata: Metadata = { title: 'Véhicules' };
 
 export default async function VehiclesPage() {
   const user = await requireUser('agent');
-  const vehicles = getStore().read().vehicles;
+  const vehicles = (await getStore().read()).vehicles;
   return (
     <>
       <PageHeader title="Véhicules" subtitle="Seuls les véhicules publiés sont visibles et réservables sur le site." />

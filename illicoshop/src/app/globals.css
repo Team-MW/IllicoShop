@@ -96,3 +96,24 @@
     @apply border-b border-line/70 px-3 py-3 align-top;
   }
 }
+
+/* Impression du contrat : page A4 sobre, sans l'habillage de l'espace agence. */
+@page {
+  size: A4;
+  margin: 14mm;
+}
+@media print {
+  body {
+    background: #fff;
+  }
+  .contract-sheet {
+    box-shadow: none !important;
+    border: 0 !important;
+    padding: 0 !important;
+    max-width: none !important;
+    font-size: 10.5pt;
+  }
+  .contract-sheet section {
+    break-inside: avoid;
+  }
+}

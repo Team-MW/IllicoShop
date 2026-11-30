@@ -1,0 +1,125 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+
+process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'illico-dossier-'));
+process.env.APP_MODE = 'demo';
+delete process.env.SUPABASE_URL;
+
+import { getStore, PostgresStore } from '../src/lib/db';
+import { getFile, sniffMime } from '../src/lib/files';
+import * as svc from '../src/lib/services';
+import { DAY } from '../src/lib/time';
+
+const PDF = new TextEncoder().encode('%PDF-1.4\n% faux contenu de test\n');
+const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46]);
+
+async function book() {
+  const startUtc = Date.now() + 5 * DAY;
+  return svc.createReservation({
+    vehicleId: 'U01',
+    startUtc,
+    endUtc: startUtc + DAY,
+    optionIds: [],
+    customer: { name: 'Camille Martin', email: 'camille@example.org', phone: '06 00 00 00 00', licenseNumber: '12AB34567' },
+    idempotencyKey: null,
+    source: 'web',
+    actor: 'client',
+  });
+}
+
+test('pièces du dossier : type réel vérifié, stockage privé, suppression', async () => {
+  assert.equal(sniffMime(PDF), 'application/pdf');
+  assert.equal(sniffMime(JPEG), 'image/jpeg');
+  assert.equal(sniffMime(new TextEncoder().encode('<script>alert(1)</script>')), null);
+
+  const res = await book();
+  // Un fichier renommé en .pdf mais qui n'en est pas un est refusé.
+  await assert.rejects(svc.addDocument(res.id, { kind: 'identite', name: 'piece.pdf', bytes: new TextEncoder().encode('MZ exécutable') }, 'agent@test'), /Format refusé/);
+  await assert.rejects(svc.addDocument(res.id, { kind: 'identite', name: 'gros.pdf', bytes: new Uint8Array(svc.MAX_DOCUMENT_BYTES + 1) }, 'agent@test'), /volumineux/);
+  await svc.addDocument(res.id, { kind: 'identite', name: '../../etc/passwd<x>.pdf', bytes: PDF }, 'agent@test');
+  await svc.addDocument(res.id, { kind: 'permis', name: 'permis.jpg', bytes: JPEG }, 'agent@test');
+
+  let docs = (await getStore().read()).reservations.find((r) => r.id === res.id)!.documents!;
+  assert.equal(docs.length, 2);
+  assert.match(docs[0].path, /^res_[a-f0-9]+\/doc_[a-f0-9]+\.pdf$/); // chemin généré, jamais le nom fourni
+  assert.ok(!docs[0].name.includes('/') && !docs[0].name.includes('<'));
+  assert.deepEqual(Buffer.from((await getFile(docs[0].path))!), Buffer.from(PDF));
+  await assert.rejects(getFile('../db.json'), /invalide/); // pas de sortie du dossier
+
+  const removed = { ...docs[0] };
+  await svc.removeDocument(res.id, removed.id, 'resp@test');
+  assert.equal(await getFile(removed.path), null);
+  docs = (await getStore().read()).reservations.find((r) => r.id === res.id)!.documents!;
+  assert.equal(docs.length, 1);
+  const actions = (await getStore().read()).audit.map((a) => a.action);
+  assert.ok(actions.includes('document.depot') && actions.includes('document.suppression'));
+});
+
+test('fiche client complétée par l’agence et signature du contrat', async () => {
+  const res = (await getStore().read()).reservations[0];
+  await svc.updateCustomer(res.id, { ...res.customer, address: '1 rue de l’Exemple, 31000 Toulouse', birthDate: '1990-05-17', idNumber: 'X1234', licenseDate: '2010-09-01' }, 'agent@test');
+  await assert.rejects(svc.updateCustomer(res.id, { ...res.customer, birthDate: '17/05/1990' }, 'agent@test'), /Date invalide/);
+  await assert.rejects(svc.updateCustomer(res.id, { ...res.customer, email: 'pas-un-email' }, 'agent@test'), /e-mail/);
+  await svc.setContractSigned(res.id, true, 'agent@test');
+  const after = (await getStore().read()).reservations.find((r) => r.id === res.id)!;
+  assert.equal(after.customer.address, '1 rue de l’Exemple, 31000 Toulouse');
+  assert.equal(after.contract?.signedBy, 'agent@test');
+});
+
+// Faux serveur PostgREST : mêmes règles que Supabase pour la table illico_state
+// (filtres id/version, 409 sur doublon de clé, 404 si la table n'existe pas).
+function fakePostgrest(tableExists = true) {
+  const rows = new Map<string, { id: string; version: number; data: unknown }>();
+  const server = http.createServer(async (req, res) => {
+    const url = new URL(req.url!, 'http://x');
+    const send = (status: number, body: unknown = '') => res.writeHead(status, { 'Content-Type': 'application/json' }).end(typeof body === 'string' ? body : JSON.stringify(body));
+    if (!tableExists) return send(404, { code: 'PGRST205' });
+    let raw = '';
+    for await (const chunk of req) raw += chunk;
+    const id = url.searchParams.get('id')?.replace('eq.', '');
+    const version = url.searchParams.get('version')?.replace('eq.', '');
+    const match = [...rows.values()].filter((r) => (!id || r.id === id) && (!version || r.version === Number(version)));
+    if (req.method === 'GET') return send(200, match.map((r) => (url.searchParams.get('select') === 'version' ? { version: r.version } : { version: r.version, data: r.data })));
+    if (req.method === 'POST') {
+      const body = JSON.parse(raw);
+      if (rows.has(body.id)) return send(409, { code: '23505' });
+      rows.set(body.id, body);
+      return send(201);
+    }
+    if (req.method === 'PATCH') {
+      const body = JSON.parse(raw);
+      for (const r of match) Object.assign(r, { version: body.version, data: body.data });
+      return send(200, match.map((r) => ({ version: r.version })));
+    }
+    send(405);
+  });
+  return new Promise<{ url: string; close: () => void }>((resolve) => server.listen(0, () => resolve({ url: `http://localhost:${(server.address() as { port: number }).port}`, close: () => server.close() })));
+}
+
+test('mode table SQL : initialisation, reprise des données, aucune écriture perdue', async () => {
+  const api = await fakePostgrest();
+  try {
+    const existing = structuredClone(await getStore().read());
+    existing.counters.repris = 7;
+    const first = new PostgresStore(api.url, 'clé', 'db', async () => existing);
+    assert.equal((await first.read()).counters.repris, 7); // données existantes reprises au premier démarrage
+    const instances = [first, new PostgresStore(api.url, 'clé', 'db'), new PostgresStore(api.url, 'clé', 'db')];
+    await Promise.all(instances.flatMap((s) => [1, 2, 3, 4].map(() => s.tx((db) => void (db.counters.repris += 1)))));
+    assert.equal((await new PostgresStore(api.url, 'clé', 'db').read()).counters.repris, 19);
+    // Une erreur dans la transaction n'écrit rien.
+    await assert.rejects(first.tx((db) => { db.counters.repris = 0; throw new Error('annulé'); }), /annulé/);
+    assert.equal((await new PostgresStore(api.url, 'clé', 'db').read()).counters.repris, 19);
+  } finally {
+    api.close();
+  }
+  const missing = await fakePostgrest(false);
+  try {
+    await assert.rejects(new PostgresStore(missing.url, 'clé', 'db').read(), /001_etat_application\.sql/);
+  } finally {
+    missing.close();
+  }
+});

@@ -25,7 +25,7 @@ export async function login(email: string, password: string): Promise<void> {
   const now = Date.now();
   const a = attempts.get(key);
   if (a && a.resetAt > now && a.count >= 5) throw new AppError('Trop de tentatives. Réessayez dans quelques minutes.', 429);
-  const user = getStore().read().users.find((u) => u.email === key);
+  const user = (await getStore().read()).users.find((u) => u.email === key);
   // Même coût et même message que l'utilisateur existe ou non.
   const ok = user ? verifyPassword(password, user.passwordHash, user.salt) : (verifyPassword(password, '00', 'x'), false);
   if (!user || !ok || !user.active) {
@@ -34,7 +34,7 @@ export async function login(email: string, password: string): Promise<void> {
   }
   attempts.delete(key);
   const token = randomBytes(32).toString('hex');
-  getStore().tx((db) => {
+  await getStore().tx((db) => {
     db.sessions = db.sessions.filter((s) => s.expiresAt > now);
     db.sessions.push({ idHash: sha(token), userId: user.id, expiresAt: now + SESSION_MS });
     audit(db, user.email, 'connexion', user.email);
@@ -51,7 +51,7 @@ export async function login(email: string, password: string): Promise<void> {
 export async function logout(): Promise<void> {
   const jar = await cookies();
   const token = jar.get(COOKIE)?.value;
-  if (token) getStore().tx((db) => void (db.sessions = db.sessions.filter((s) => s.idHash !== sha(token))));
+  if (token) await getStore().tx((db) => void (db.sessions = db.sessions.filter((s) => s.idHash !== sha(token))));
   jar.delete(COOKIE);
 }
 
@@ -63,7 +63,7 @@ export const currentSessionHash = async () => {
 export const getUser = cache(async (): Promise<User | null> => {
   const hash = await currentSessionHash();
   if (!hash) return null;
-  const db = getStore().read();
+  const db = await getStore().read();
   const session = db.sessions.find((s) => s.idHash === hash && s.expiresAt > Date.now());
   if (!session) return null;
   const user = db.users.find((u) => u.id === session.userId);

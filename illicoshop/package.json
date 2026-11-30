@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "test": "tsx --test tests/*.test.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:supabase": "tsx --env-file=.env.local --test tests/supabase.integration.ts"
   },
   "dependencies": {
     "next": "^16.4.6",

@@ -34,6 +34,8 @@ export interface Vehicle {
   volumeM3: number | null;
   payloadKg: number | null;
   tailLift: boolean | null;
+  /** Immatriculation : usage interne (contrat), jamais affichée sur le site public. */
+  plate?: string | null;
   photos: Photo[];
   createdAt: number;
 }
@@ -67,6 +69,8 @@ export interface Settings {
   prepMinutes: number;
   /** null = base TVA à confirmer (les prix sont supposés TTC). */
   pricesIncludeVat: boolean | null;
+  /** Conditions particulières imprimées sur le contrat (assurance, franchise, annulation…). null = à confirmer. */
+  contractTerms: string | null;
 }
 
 export type ReservationStatus =
@@ -106,6 +110,27 @@ export interface Customer {
   email: string;
   phone: string;
   licenseNumber: string;
+  /** Compléments saisis par l'agence pour le contrat (vides tant qu'ils ne sont pas connus). */
+  address?: string;
+  birthDate?: string;
+  birthPlace?: string;
+  licenseDate?: string;
+  licensePlace?: string;
+  idNumber?: string;
+}
+
+export type DocumentKind = 'identite' | 'permis' | 'justificatif' | 'autre';
+
+/** Pièce du dossier client, stockée dans un espace privé (jamais accessible publiquement). */
+export interface CustomerDocument {
+  id: string;
+  kind: DocumentKind;
+  name: string;
+  mime: string;
+  size: number;
+  path: string;
+  uploadedAt: number;
+  by: string;
 }
 
 export interface Reservation {
@@ -128,6 +153,8 @@ export interface Reservation {
   departure: { atUtc: number; km: number; fuel: string; by: string } | null;
   return: { atUtc: number; km: number; fuel: string; notes: string; by: string } | null;
   closedAt: number | null;
+  documents?: CustomerDocument[];
+  contract?: { signedAt: number | null; signedBy: string | null };
   history: { at: number; status: ReservationStatus; by: string; note: string | null }[];
 }
 

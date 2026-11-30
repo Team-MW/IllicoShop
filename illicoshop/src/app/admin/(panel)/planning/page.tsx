@@ -15,7 +15,7 @@ const dayFmt = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', week
 
 export default async function PlanningPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
-  const db = getStore().read();
+  const db = (await getStore().read());
   const now = Date.now();
   const from = parisDayStart((sp.du && parseParisInput(`${sp.du}T12:00`)) || now);
   const to = parisDayStart(from + 12 * 3_600_000, DAYS);

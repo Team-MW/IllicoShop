@@ -21,7 +21,7 @@ const RoleSelect = ({ id, value }: { id: string; value?: string }) => (
 
 export default async function UsersPage() {
   const me = await requireUser('admin');
-  const users = getStore().read().users;
+  const users = (await getStore().read()).users;
   return (
     <>
       <PageHeader title="Utilisateurs" subtitle="Rôles : chauffeur < agent < responsable < administrateur. Un compte désactivé est déconnecté immédiatement." />

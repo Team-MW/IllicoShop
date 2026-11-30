@@ -35,7 +35,7 @@ function OptionForm({ o }: { o?: RentalOption }) {
 
 export default async function SettingsPage() {
   await requireUser('responsable');
-  const db = getStore().read();
+  const db = (await getStore().read());
   const s = db.settings;
   const a = s.agency;
   return (
@@ -83,6 +83,13 @@ export default async function SettingsPage() {
             <Field label="Validité de l’empreinte (jours)" name="validityDays" defaultValue={s.depositAuthValidityDays} required inputMode="numeric" />
             <Field label="Préparation entre deux locations (min)" name="prepMinutes" defaultValue={s.prepMinutes} required inputMode="numeric" />
           </div>
+        </Panel>
+        <Panel title="Contrat de location : conditions particulières">
+          <p className="mb-3 text-sm text-muted">Texte imprimé sur chaque contrat : assurance et franchise, âge et ancienneté de permis exigés, annulation, retard, carburant… Tant que ce champ est vide, le contrat laisse ces points « à compléter » : rien n’est inventé.</p>
+          <label className="label" htmlFor="contractTerms">
+            Conditions particulières
+          </label>
+          <textarea id="contractTerms" name="contractTerms" rows={8} defaultValue={s.contractTerms ?? ''} className="input" placeholder="À rédiger et faire valider par l’agence et son conseil juridique." />
         </Panel>
         <div>
           <SubmitButton className="btn btn-dark">Enregistrer les paramètres</SubmitButton>

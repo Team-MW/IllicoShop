@@ -9,7 +9,8 @@ Application **Next.js 16** (App Router, React 19, TypeScript, Tailwind CSS 4) : 
 ```bash
 npm install
 npm run dev        # http://localhost:3000
-npm test           # 12 tests (règles métier + paiement/caution)
+npm test           # 15 tests (règles métier, paiement/caution, dossier client, stockage)
+npm run test:supabase   # 5 tests contre le vrai projet Supabase (.env.local requis)
 npm run build && npm start
 ```
 
@@ -26,11 +27,19 @@ En mode démo, l'espace agence est sur `/admin` avec le compte `admin@illicoshop
 
 Autres variables : `PORT`, `DATA_DIR` (dossier de la base), `PUBLIC_URL` (retours de paiement). Voir `.env.example`. Les secrets restent dans l'environnement, jamais dans le dépôt.
 
-## Hébergement
+## Données : fichier local ou Supabase
 
-La base est un fichier JSON : il faut un **disque persistant** (VPS, Render avec disque, Docker avec volume…).
+| Configuration | Où vont les données |
+|---|---|
+| Rien (défaut) | Fichier `data/db.json` + dossier `data/documents/` : développement, ou serveur avec disque persistant. |
+| `SUPABASE_URL` + `SUPABASE_SECRET_KEY` | **Supabase** : base dans un bucket privé versionné, pièces clients dans un autre bucket privé. Aucun SQL requis. Convient à Vercel. |
+| + `SUPABASE_STATE=table` | Base dans la table Postgres `illico_state` (après `db/001_etat_application.sql`), consultable en SQL via les vues de `db/003`. |
 
-Sur un hébergement serverless comme **Vercel**, le disque est en lecture seule : l'application se replie sur `/tmp` pour que la démonstration fonctionne, mais les données ne sont **ni durables ni partagées entre instances** (un bandeau rouge le rappelle dans l'espace agence). Le mode `production` y est refusé tant qu'une base de données durable n'est pas branchée.
+Dans les deux modes Supabase, une écriture n'est acceptée que si personne n'a écrit entre-temps (compare-and-swap) : deux serveurs ne peuvent pas créer une double réservation. Voir `db/README.md`.
+
+La clé secrète Supabase reste côté serveur (`.env.local`, non versionné, ou variables d'environnement de l'hébergeur).
+
+Sur Vercel **sans** Supabase, le disque est en lecture seule : l'application se replie sur `/tmp` (données non conservées, bandeau rouge dans l'espace agence) et le mode `production` est refusé.
 
 ## Stripe
 
@@ -80,4 +89,4 @@ Cookie de session `HttpOnly` + `SameSite=Strict` (seul le hachage du jeton est s
 
 ## Reste à faire
 
-Comptes clients et documents (étape 3), contrat PDF et signature (5), états des lieux avec photos (6), missions chauffeur (7), notifications e-mail/SMS, service worker hors ligne. Informations à obtenir de l'agence : téléphone, e-mail, horaires, SIRET, cautions, base TVA, modèle exact du Fiat, tarifs des options, clés Stripe de test.
+Espace client et dépôt de documents par le client (étape 3 : seul le dépôt par l'agence est fait), signature électronique du contrat (5 : le contrat est imprimable et la signature papier est attestée par l'agence), états des lieux avec photos (6), missions chauffeur (7), notifications e-mail/SMS, service worker hors ligne. Informations à obtenir de l'agence : téléphone, e-mail, horaires, SIRET, cautions, base TVA, modèle exact du Fiat, tarifs des options, clés Stripe de test.

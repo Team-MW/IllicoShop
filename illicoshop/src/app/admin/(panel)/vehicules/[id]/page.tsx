@@ -16,7 +16,7 @@ export const metadata: Metadata = { title: 'Véhicule' };
 export default async function VehicleEditPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser('agent');
   const { id } = await params;
-  const v = getStore().read().vehicles.find((x) => x.id === id);
+  const v = (await getStore().read()).vehicles.find((x) => x.id === id);
   if (!v) notFound();
   const canEdit = roleAtLeast(user.role, 'responsable');
   const missing = publishBlockers(v);

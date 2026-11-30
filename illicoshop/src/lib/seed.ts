@@ -22,6 +22,7 @@ export function defaultSettings(): Settings {
     depositAuthValidityDays: 6,
     prepMinutes: 60,
     pricesIncludeVat: null,
+    contractTerms: null,
   };
 }
 

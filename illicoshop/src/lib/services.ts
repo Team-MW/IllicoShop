@@ -11,6 +11,7 @@ import {
   isDepositActive,
   onlinePaymentAmount,
 } from './finance';
+import { deleteFile, putFile, sniffMime } from './files';
 import { hashPassword, verifyPassword } from './password';
 import { getProvider, ProviderError, type PaymentEvent } from './payments';
 import { computeQuote } from './pricing';
@@ -20,6 +21,8 @@ import {
   ROLES,
   type Alert,
   type Customer,
+  type CustomerDocument,
+  type DocumentKind,
   type Db,
   type DepositRecord,
   type PaymentRecord,
@@ -93,8 +96,8 @@ export interface CreateReservationInput {
   actor: string;
 }
 
-export function createReservation(input: CreateReservationInput): Reservation {
-  return getStore().tx((db) => {
+export async function createReservation(input: CreateReservationInput): Promise<Reservation> {
+  return await getStore().tx((db) => {
     const key = input.idempotencyKey && /^[\w-]{8,80}$/.test(input.idempotencyKey) ? input.idempotencyKey : null;
     if (key && db.idempotency[key]) {
       const existing = db.reservations.find((r) => r.id === db.idempotency[key]);
@@ -177,8 +180,8 @@ function pushStatus(res: Reservation, status: ReservationStatus, by: string, not
   res.history.push({ at: Date.now(), status, by, note });
 }
 
-export function setReservationStatus(id: string, to: ReservationStatus, actor: string, note: string | null = null): void {
-  getStore().tx((db) => {
+export async function setReservationStatus(id: string, to: ReservationStatus, actor: string, note: string | null = null): Promise<void> {
+  await getStore().tx((db) => {
     const res = getRes(db, id);
     if (!allowedTransitions(res.status).includes(to)) throw new AppError('Changement de statut non autorisé.');
     pushStatus(res, to, actor, note);
@@ -206,7 +209,7 @@ function returnUrl(token: string, recordId: string): string {
 /** Crée une session de paiement hébergée et renvoie l'URL où envoyer le client. */
 export async function startOnlinePayment(token: string): Promise<string> {
   const provider = getProvider();
-  const prepared = getStore().tx((db) => {
+  const prepared = await getStore().tx((db) => {
     const res = findByToken(db, token);
     if (!res) throw new AppError('Réservation introuvable.', 404);
     const amountCents = onlinePaymentAmount(res, db.payments, db.settings);
@@ -242,7 +245,7 @@ export async function startOnlinePayment(token: string): Promise<string> {
     customerEmail: prepared.email,
     returnUrl: returnUrl(token, prepared.recordId),
   });
-  getStore().tx((db) => {
+  await getStore().tx((db) => {
     const rec = db.payments.find((p) => p.id === prepared.recordId);
     if (rec) rec.providerSessionId = session.sessionId;
   });
@@ -252,7 +255,7 @@ export async function startOnlinePayment(token: string): Promise<string> {
 /** Crée la session d'empreinte bancaire (capture manuelle) pour une caution demandée. */
 export async function startDepositCheckout(token: string): Promise<string> {
   const provider = getProvider();
-  const prepared = getStore().tx((db) => {
+  const prepared = await getStore().tx((db) => {
     const res = findByToken(db, token);
     if (!res) throw new AppError('Réservation introuvable.', 404);
     const dep = currentDeposit(res, db.deposits);
@@ -285,7 +288,7 @@ export async function startDepositCheckout(token: string): Promise<string> {
     customerEmail: prepared.email,
     returnUrl: returnUrl(token, prepared.recordId),
   });
-  getStore().tx((db) => {
+  await getStore().tx((db) => {
     const dep = db.deposits.find((d) => d.id === prepared.recordId);
     if (dep) dep.providerSessionId = session.sessionId;
   });
@@ -296,8 +299,8 @@ export async function startDepositCheckout(token: string): Promise<string> {
  * Point unique d'application des événements de paiement (webhook Stripe,
  * simulation, synchronisation manuelle). Dédoublonné par identifiant.
  */
-export function applyPaymentEvent(evt: PaymentEvent): 'applied' | 'duplicate' | 'ignored' {
-  return getStore().tx((db) => {
+export async function applyPaymentEvent(evt: PaymentEvent): Promise<'applied' | 'duplicate' | 'ignored'> {
+  return await getStore().tx((db) => {
     if (db.processedEvents.includes(evt.id)) return 'duplicate';
     db.processedEvents.push(evt.id);
     if (db.processedEvents.length > 5000) db.processedEvents.splice(0, db.processedEvents.length - 5000);
@@ -405,9 +408,9 @@ export function applyPaymentEvent(evt: PaymentEvent): 'applied' | 'duplicate' | 
 }
 
 /** Résultat choisi sur la page de simulation (démo uniquement). */
-export function completeSimulation(sessionId: string, outcome: 'success' | 'refused' | 'canceled'): string {
+export async function completeSimulation(sessionId: string, outcome: 'success' | 'refused' | 'canceled'): Promise<string> {
   if (getProvider().name !== 'simulation') throw new AppError('Simulation indisponible.', 404);
-  const sim = getStore().tx((db) => {
+  const sim = await getStore().tx((db) => {
     const s = db.simSessions.find((x) => x.id === sessionId);
     if (!s) throw new AppError('Session de simulation introuvable.', 404);
     if (s.status !== 'open') return { ...s, already: true };
@@ -416,29 +419,29 @@ export function completeSimulation(sessionId: string, outcome: 'success' | 'refu
   });
   if (!sim.already) {
     const type = outcome === 'success' ? (sim.kind === 'deposit' ? 'authorized' : 'succeeded') : outcome === 'refused' ? 'failed' : 'expired';
-    applyPaymentEvent({ id: `sim:${sim.id}:${outcome}`, type, recordId: sim.recordId, sessionId: sim.id, paymentIntentId: `simpi_${sim.id}`, amountCents: sim.amountCents });
+    await applyPaymentEvent({ id: `sim:${sim.id}:${outcome}`, type, recordId: sim.recordId, sessionId: sim.id, paymentIntentId: `simpi_${sim.id}`, amountCents: sim.amountCents });
   }
   return sim.returnUrl;
 }
 
 /** Interroge le prestataire pour un enregistrement en attente (webhook manqué). */
 export async function syncRecord(recordId: string): Promise<boolean> {
-  const db = getStore().read();
+  const db = (await getStore().read());
   const pay = db.payments.find((p) => p.id === recordId);
   const dep = db.deposits.find((d) => d.id === recordId);
   const rec = pay ?? dep;
   if (!rec || rec.status !== 'pending' || !rec.providerSessionId) return false;
   const evt = await getProvider().syncSession(rec.providerSessionId, pay ? 'payment' : 'deposit');
   if (!evt) return false;
-  return applyPaymentEvent(evt) === 'applied';
+  return (await applyPaymentEvent(evt)) === 'applied';
 }
 
 export async function syncAllPending(actor: string): Promise<number> {
-  const db = getStore().read();
+  const db = (await getStore().read());
   const ids = [...db.payments, ...db.deposits].filter((r) => r.status === 'pending' && r.providerSessionId).map((r) => r.id);
   let updated = 0;
   for (const id of ids) if (await syncRecord(id)) updated++;
-  getStore().tx((d) => audit(d, actor, 'paiement.synchronisation', 'prestataire', `${ids.length} en attente, ${updated} mis à jour`));
+  await getStore().tx((d) => audit(d, actor, 'paiement.synchronisation', 'prestataire', `${ids.length} en attente, ${updated} mis à jour`));
   return updated;
 }
 
@@ -452,8 +455,8 @@ function assertTpeRef(db: Db, tpeRef: string, last4: string) {
   if (taken) throw new AppError('Cette référence de ticket TPE est déjà enregistrée.', 409);
 }
 
-export function recordTpePayment(resId: string, input: { amountCents: number; tpeRef: string; last4: string }, actor: string): void {
-  getStore().tx((db) => {
+export async function recordTpePayment(resId: string, input: { amountCents: number; tpeRef: string; last4: string }, actor: string): Promise<void> {
+  await getStore().tx((db) => {
     const res = getRes(db, resId);
     if (['refusee', 'annulee', 'cloturee'].includes(res.status)) throw new AppError('Cette réservation n’accepte plus de paiement.');
     const t = computeTotals(res, db.payments);
@@ -486,7 +489,7 @@ export function recordTpePayment(resId: string, input: { amountCents: number; tp
 
 export async function refundPayment(resId: string, input: { paymentId: string; amountCents: number; note: string }, actor: string): Promise<void> {
   const provider = getProvider();
-  const prepared = getStore().tx((db) => {
+  const prepared = await getStore().tx((db) => {
     const res = getRes(db, resId);
     const pay = db.payments.find((p) => p.id === input.paymentId && p.reservationId === res.id && p.kind === 'payment' && p.status === 'succeeded');
     if (!pay) throw new AppError('Paiement introuvable.');
@@ -522,7 +525,7 @@ export async function refundPayment(resId: string, input: { paymentId: string; a
   if (!prepared.online) return;
   try {
     const out = await provider.refund(prepared.pi, input.amountCents, `refund-${prepared.refundId}`);
-    getStore().tx((db) => {
+    await getStore().tx((db) => {
       const rec = db.payments.find((p) => p.id === prepared.refundId)!;
       rec.status = 'succeeded';
       rec.providerRefundId = out.refundId;
@@ -530,7 +533,7 @@ export async function refundPayment(resId: string, input: { paymentId: string; a
       audit(db, actor, 'paiement.remboursement', prepared.number, `${euros(rec.amountCents)} (${rec.method})`);
     });
   } catch (e) {
-    getStore().tx((db) => {
+    await getStore().tx((db) => {
       const rec = db.payments.find((p) => p.id === prepared.refundId)!;
       rec.status = 'failed';
       rec.updatedAt = Date.now();
@@ -539,8 +542,8 @@ export async function refundPayment(resId: string, input: { paymentId: string; a
   }
 }
 
-export function reconcileRecord(recordId: string, actor: string): void {
-  getStore().tx((db) => {
+export async function reconcileRecord(recordId: string, actor: string): Promise<void> {
+  await getStore().tx((db) => {
     const rec = db.payments.find((p) => p.id === recordId) ?? db.deposits.find((d) => d.id === recordId);
     if (!rec) throw new AppError('Écriture introuvable.', 404);
     rec.reconciled = true;
@@ -549,8 +552,8 @@ export function reconcileRecord(recordId: string, actor: string): void {
   });
 }
 
-export function resolveAlert(alertId: string, actor: string): void {
-  getStore().tx((db) => {
+export async function resolveAlert(alertId: string, actor: string): Promise<void> {
+  await getStore().tx((db) => {
     const a = db.alerts.find((x) => x.id === alertId);
     if (!a) throw new AppError('Alerte introuvable.', 404);
     a.resolvedAt = Date.now();
@@ -602,9 +605,9 @@ function newDeposit(res: Reservation, method: DepositRecord['method'], amountCen
 }
 
 /** Demande une empreinte en ligne : le client la déposera depuis son lien de suivi. */
-export function requestDeposit(resId: string, amountCents: number | null, actor: string): void {
+export async function requestDeposit(resId: string, amountCents: number | null, actor: string): Promise<void> {
   const provider = getProvider();
-  getStore().tx((db) => {
+  await getStore().tx((db) => {
     const res = getRes(db, resId);
     if (!['attente_validation', 'confirmee'].includes(res.status)) throw new AppError('La caution ne peut plus être demandée pour cette réservation.');
     assertNoActiveDeposit(db, res);
@@ -614,8 +617,8 @@ export function requestDeposit(resId: string, amountCents: number | null, actor:
   });
 }
 
-export function recordTpeDeposit(resId: string, input: { amountCents: number | null; tpeRef: string; last4: string }, actor: string): void {
-  getStore().tx((db) => {
+export async function recordTpeDeposit(resId: string, input: { amountCents: number | null; tpeRef: string; last4: string }, actor: string): Promise<void> {
+  await getStore().tx((db) => {
     const res = getRes(db, resId);
     if (!['attente_validation', 'confirmee'].includes(res.status)) throw new AppError('La caution ne peut plus être prise pour cette réservation.');
     const cur = currentDeposit(res, db.deposits);
@@ -637,14 +640,14 @@ export function recordTpeDeposit(resId: string, input: { amountCents: number | n
 }
 
 export async function captureDeposit(resId: string, amountCents: number, note: string, actor: string): Promise<void> {
-  const db0 = getStore().read();
+  const db0 = (await getStore().read());
   const res0 = getRes(db0, resId);
   const dep0 = currentDeposit(res0, db0.deposits);
   if (!dep0 || depositView(dep0, Date.now()) !== 'authorized') throw new AppError('Aucune caution autorisée (ou empreinte expirée).');
   if (!Number.isInteger(amountCents) || amountCents <= 0 || amountCents > dep0.amountCents) throw new AppError(`Le montant encaissé doit être compris entre 0,01 € et ${euros(dep0.amountCents)}.`);
   if (note.trim().length < 3) throw new AppError('Indiquez le motif de l’encaissement (dommage constaté, etc.).');
   if (dep0.method !== 'tpe') await getProvider().capture(dep0.providerPaymentIntentId, amountCents, `capture-${dep0.id}`);
-  getStore().tx((db) => {
+  await getStore().tx((db) => {
     const dep = db.deposits.find((d) => d.id === dep0.id)!;
     dep.status = 'captured';
     dep.capturedCents = amountCents;
@@ -655,7 +658,7 @@ export async function captureDeposit(resId: string, amountCents: number, note: s
 }
 
 export async function releaseDeposit(resId: string, actor: string): Promise<void> {
-  const db0 = getStore().read();
+  const db0 = (await getStore().read());
   const res0 = getRes(db0, resId);
   const dep0 = currentDeposit(res0, db0.deposits);
   if (!dep0 || !['requested', 'pending', 'authorized'].includes(dep0.status)) throw new AppError('Aucune caution à libérer.');
@@ -667,7 +670,7 @@ export async function releaseDeposit(resId: string, actor: string): Promise<void
       if (!expired) throw e; // une empreinte expirée est déjà relâchée par la banque
     }
   }
-  getStore().tx((db) => {
+  await getStore().tx((db) => {
     const dep = db.deposits.find((d) => d.id === dep0.id)!;
     dep.status = dep0.status === 'authorized' ? 'released' : 'canceled';
     dep.updatedAt = Date.now();
@@ -677,8 +680,8 @@ export async function releaseDeposit(resId: string, actor: string): Promise<void
 
 // ───────────────────────── Remise et retour ─────────────────────────
 
-export function updateDossier(resId: string, input: { licenseChecked: boolean; idChecked: boolean }, actor: string): void {
-  getStore().tx((db) => {
+export async function updateDossier(resId: string, input: { licenseChecked: boolean; idChecked: boolean }, actor: string): Promise<void> {
+  await getStore().tx((db) => {
     const res = getRes(db, resId);
     if (!['attente_validation', 'confirmee'].includes(res.status)) throw new AppError('Le dossier n’est plus modifiable.');
     const complete = input.licenseChecked && input.idChecked;
@@ -687,13 +690,95 @@ export function updateDossier(resId: string, input: { licenseChecked: boolean; i
   });
 }
 
+const clip = (v: string | undefined, max: number) => (v ?? '').trim().slice(0, max);
+
+/** Fiche client complétée par l'agence (adresse, naissance, permis, pièce d'identité) pour le contrat. */
+export async function updateCustomer(resId: string, input: Customer, actor: string): Promise<void> {
+  await getStore().tx((db) => {
+    const res = getRes(db, resId);
+    if (res.status === 'cloturee') throw new AppError('Dossier clôturé : la fiche client n’est plus modifiable.');
+    const customer: Customer = {
+      name: clip(input.name, 120),
+      email: clip(input.email, 200).toLowerCase(),
+      phone: clip(input.phone, 30),
+      licenseNumber: clip(input.licenseNumber, 40),
+      address: clip(input.address, 300),
+      birthDate: clip(input.birthDate, 10),
+      birthPlace: clip(input.birthPlace, 120),
+      licenseDate: clip(input.licenseDate, 10),
+      licensePlace: clip(input.licensePlace, 120),
+      idNumber: clip(input.idNumber, 60),
+    };
+    const error = validateCustomer(customer, false);
+    if (error) throw new AppError(error);
+    for (const d of [customer.birthDate, customer.licenseDate]) if (d && !/^\d{4}-\d{2}-\d{2}$/.test(d)) throw new AppError('Date invalide.');
+    res.customer = customer;
+    audit(db, actor, 'client.fiche', res.number, 'fiche client mise à jour');
+  });
+}
+
+export const DOCUMENT_KINDS: Record<DocumentKind, string> = { identite: 'Pièce d’identité', permis: 'Permis de conduire', justificatif: 'Justificatif de domicile', autre: 'Autre document' };
+export const MAX_DOCUMENT_BYTES = 4 * 1024 * 1024;
+
+/** Dépôt d'une pièce du dossier (espace privé). Le type réel du fichier est vérifié, pas seulement son nom. */
+export async function addDocument(resId: string, input: { kind: DocumentKind; name: string; bytes: Uint8Array }, actor: string): Promise<void> {
+  if (!(input.kind in DOCUMENT_KINDS)) throw new AppError('Type de document invalide.');
+  if (!input.bytes.length) throw new AppError('Choisissez un fichier.');
+  if (input.bytes.length > MAX_DOCUMENT_BYTES) throw new AppError('Fichier trop volumineux (4 Mo maximum).');
+  const mime = sniffMime(input.bytes);
+  if (!mime) throw new AppError('Format refusé : seuls les fichiers PDF, JPEG, PNG et WebP sont acceptés.');
+  const before = getRes(await getStore().read(), resId);
+  if (before.status === 'cloturee') throw new AppError('Dossier clôturé.');
+  if ((before.documents?.length ?? 0) >= 12) throw new AppError('12 documents maximum par dossier.');
+  const id = newId('doc');
+  const ext = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }[mime];
+  const doc: CustomerDocument = {
+    id,
+    kind: input.kind,
+    name: input.name.replace(/[^\w. \-()àâäéèêëîïôöùûüç]/gi, '_').slice(0, 120) || `document.${ext}`,
+    mime,
+    size: input.bytes.length,
+    path: `${before.id}/${id}.${ext}`,
+    uploadedAt: Date.now(),
+    by: actor,
+  };
+  await putFile(doc.path, input.bytes, mime);
+  await getStore().tx((db) => {
+    const res = getRes(db, resId);
+    (res.documents ??= []).push(doc);
+    audit(db, actor, 'document.depot', res.number, `${DOCUMENT_KINDS[doc.kind]} · ${doc.name}`);
+  });
+}
+
+export async function removeDocument(resId: string, docId: string, actor: string): Promise<void> {
+  const doc = await getStore().tx((db) => {
+    const res = getRes(db, resId);
+    const i = (res.documents ?? []).findIndex((d) => d.id === docId);
+    if (i < 0) throw new AppError('Document introuvable.', 404);
+    const [removed] = res.documents!.splice(i, 1);
+    audit(db, actor, 'document.suppression', res.number, `${DOCUMENT_KINDS[removed.kind]} · ${removed.name}`);
+    return removed;
+  });
+  await deleteFile(doc.path).catch(() => undefined);
+}
+
+/** L'agence atteste que le contrat imprimé a été signé par le client. */
+export async function setContractSigned(resId: string, signed: boolean, actor: string): Promise<void> {
+  await getStore().tx((db) => {
+    const res = getRes(db, resId);
+    if (!['attente_validation', 'confirmee'].includes(res.status)) throw new AppError('Le contrat ne peut plus être modifié après le départ.');
+    res.contract = signed ? { signedAt: Date.now(), signedBy: actor } : { signedAt: null, signedBy: null };
+    audit(db, actor, signed ? 'contrat.signe' : 'contrat.signature_annulee', res.number);
+  });
+}
+
 function assertKmFuel(km: number, fuel: string) {
   if (!Number.isInteger(km) || km < 0 || km > 2_000_000) throw new AppError('Kilométrage invalide.');
   if (!fuel.trim()) throw new AppError('Indiquez le niveau de carburant.');
 }
 
-export function recordDeparture(resId: string, input: { km: number; fuel: string }, actor: string): void {
-  getStore().tx((db) => {
+export async function recordDeparture(resId: string, input: { km: number; fuel: string }, actor: string): Promise<void> {
+  await getStore().tx((db) => {
     const res = getRes(db, resId);
     if (res.status !== 'confirmee') throw new AppError('Le départ n’est possible que pour une réservation confirmée.');
     const blockers = departureBlockers(res, db.payments, db.deposits, Date.now());
@@ -705,8 +790,8 @@ export function recordDeparture(resId: string, input: { km: number; fuel: string
   });
 }
 
-export function recordReturn(resId: string, input: { km: number; fuel: string; notes: string }, actor: string): void {
-  getStore().tx((db) => {
+export async function recordReturn(resId: string, input: { km: number; fuel: string; notes: string }, actor: string): Promise<void> {
+  await getStore().tx((db) => {
     const res = getRes(db, resId);
     if (res.status !== 'en_cours' || !res.departure) throw new AppError('Le retour n’est possible que pour une location en cours.');
     assertKmFuel(input.km, input.fuel);
@@ -717,8 +802,8 @@ export function recordReturn(resId: string, input: { km: number; fuel: string; n
   });
 }
 
-export function closeReservation(resId: string, actor: string): void {
-  getStore().tx((db) => {
+export async function closeReservation(resId: string, actor: string): Promise<void> {
+  await getStore().tx((db) => {
     const res = getRes(db, resId);
     if (res.status !== 'terminee') throw new AppError('Seule une location rendue peut être clôturée.');
     const t = computeTotals(res, db.payments);
@@ -762,8 +847,8 @@ export function publishBlockers(v: Vehicle): string[] {
   return out;
 }
 
-export function createVehicle(id: string, input: VehicleInput, actor: string): void {
-  getStore().tx((db) => {
+export async function createVehicle(id: string, input: VehicleInput, actor: string): Promise<void> {
+  await getStore().tx((db) => {
     if (!/^[A-Z]{1,3}\d{2,4}$/.test(id)) throw new AppError('Code invalide (ex. U08, R02).');
     if (db.vehicles.some((v) => v.id === id)) throw new AppError('Ce code est déjà utilisé.', 409);
     assertVehicleInput(input);
@@ -772,8 +857,8 @@ export function createVehicle(id: string, input: VehicleInput, actor: string): v
   });
 }
 
-export function updateVehicle(id: string, input: VehicleInput, actor: string): void {
-  getStore().tx((db) => {
+export async function updateVehicle(id: string, input: VehicleInput, actor: string): Promise<void> {
+  await getStore().tx((db) => {
     const v = db.vehicles.find((x) => x.id === id);
     if (!v) throw new AppError('Véhicule introuvable.', 404);
     assertVehicleInput(input);
@@ -784,8 +869,8 @@ export function updateVehicle(id: string, input: VehicleInput, actor: string): v
   });
 }
 
-export function setVehiclePublished(id: string, published: boolean, actor: string): void {
-  getStore().tx((db) => {
+export async function setVehiclePublished(id: string, published: boolean, actor: string): Promise<void> {
+  await getStore().tx((db) => {
     const v = db.vehicles.find((x) => x.id === id);
     if (!v) throw new AppError('Véhicule introuvable.', 404);
     if (published) {
@@ -801,8 +886,8 @@ export function isAllowedPhotoUrl(url: string): boolean {
   return /^\/vehicles\/[\w.-]+\.(jpe?g|png|webp)$/i.test(url) || /^https:\/\/upload\.wikimedia\.org\/[^\s"'<>]+\.(jpe?g|png|webp)$/i.test(url);
 }
 
-export function addVehiclePhoto(id: string, photo: Photo, actor: string): void {
-  getStore().tx((db) => {
+export async function addVehiclePhoto(id: string, photo: Photo, actor: string): Promise<void> {
+  await getStore().tx((db) => {
     const v = db.vehicles.find((x) => x.id === id);
     if (!v) throw new AppError('Véhicule introuvable.', 404);
     if (!isAllowedPhotoUrl(photo.url)) throw new AppError('Adresse refusée : seule une image de upload.wikimedia.org (ou du dossier /vehicles/) est acceptée.');
@@ -814,8 +899,8 @@ export function addVehiclePhoto(id: string, photo: Photo, actor: string): void {
   });
 }
 
-export function changeVehiclePhoto(id: string, index: number, op: 'delete' | 'up' | 'down', actor: string): void {
-  getStore().tx((db) => {
+export async function changeVehiclePhoto(id: string, index: number, op: 'delete' | 'up' | 'down', actor: string): Promise<void> {
+  await getStore().tx((db) => {
     const v = db.vehicles.find((x) => x.id === id);
     if (!v || !v.photos[index]) throw new AppError('Photo introuvable.', 404);
     if (op === 'delete') v.photos.splice(index, 1);
@@ -830,8 +915,8 @@ export function changeVehiclePhoto(id: string, index: number, op: 'delete' | 'up
 
 // ───────────────────────── Planning ─────────────────────────
 
-export function addBlock(input: { vehicleId: string; startUtc: number | null; endUtc: number | null; reason: string }, actor: string): void {
-  getStore().tx((db) => {
+export async function addBlock(input: { vehicleId: string; startUtc: number | null; endUtc: number | null; reason: string }, actor: string): Promise<void> {
+  await getStore().tx((db) => {
     if (!db.vehicles.some((v) => v.id === input.vehicleId)) throw new AppError('Véhicule introuvable.', 404);
     if (input.startUtc === null || input.endUtc === null || input.endUtc <= input.startUtc) throw new AppError('Période invalide.');
     if (input.reason.trim().length < 2) throw new AppError('Indiquez le motif du blocage.');
@@ -842,8 +927,8 @@ export function addBlock(input: { vehicleId: string; startUtc: number | null; en
   });
 }
 
-export function removeBlock(id: string, actor: string): void {
-  getStore().tx((db) => {
+export async function removeBlock(id: string, actor: string): Promise<void> {
+  await getStore().tx((db) => {
     const i = db.blocks.findIndex((b) => b.id === id);
     if (i < 0) throw new AppError('Blocage introuvable.', 404);
     const [b] = db.blocks.splice(i, 1);
@@ -853,8 +938,8 @@ export function removeBlock(id: string, actor: string): void {
 
 // ───────────────────────── Paramètres, options, utilisateurs ─────────────────────────
 
-export function updateSettings(patch: Omit<Settings, 'agency'> & { agency: Settings['agency'] }, actor: string): void {
-  getStore().tx((db) => {
+export async function updateSettings(patch: Omit<Settings, 'agency'> & { agency: Settings['agency'] }, actor: string): Promise<void> {
+  await getStore().tx((db) => {
     if (!['integral', 'acompte'].includes(patch.paymentMode)) throw new AppError('Mode de paiement invalide.');
     if (!Number.isInteger(patch.advancePercent) || patch.advancePercent < 5 || patch.advancePercent > 95) throw new AppError('Le pourcentage d’acompte doit être compris entre 5 et 95.');
     if (!Number.isInteger(patch.depositAuthLeadDays) || patch.depositAuthLeadDays < 0 || patch.depositAuthLeadDays > 30) throw new AppError('Délai d’empreinte invalide.');
@@ -867,8 +952,8 @@ export function updateSettings(patch: Omit<Settings, 'agency'> & { agency: Setti
   });
 }
 
-export function saveOption(input: { id: string | null; label: string; priceCents: number | null; mode: 'jour' | 'forfait'; active: boolean }, actor: string): void {
-  getStore().tx((db) => {
+export async function saveOption(input: { id: string | null; label: string; priceCents: number | null; mode: 'jour' | 'forfait'; active: boolean }, actor: string): Promise<void> {
+  await getStore().tx((db) => {
     if (input.label.trim().length < 2) throw new AppError('Libellé obligatoire.');
     if (input.priceCents !== null && (!Number.isInteger(input.priceCents) || input.priceCents < 0)) throw new AppError('Prix invalide.');
     if (input.active && input.priceCents === null) throw new AppError('Une option sans tarif ne peut pas être proposée aux clients.');
@@ -885,8 +970,8 @@ function assertPassword(pw: string) {
   if (pw.length < 12) throw new AppError('Le mot de passe doit contenir au moins 12 caractères.');
 }
 
-export function createUser(input: { email: string; name: string; role: Role; password: string }, actor: string): void {
-  getStore().tx((db) => {
+export async function createUser(input: { email: string; name: string; role: Role; password: string }, actor: string): Promise<void> {
+  await getStore().tx((db) => {
     const email = input.email.trim().toLowerCase();
     if (!EMAIL_RE.test(email)) throw new AppError('E-mail invalide.');
     if (db.users.some((u) => u.email === email)) throw new AppError('Un utilisateur existe déjà avec cet e-mail.', 409);
@@ -899,8 +984,8 @@ export function createUser(input: { email: string; name: string; role: Role; pas
   });
 }
 
-export function updateUser(id: string, input: { role: Role; active: boolean }, actor: User): void {
-  getStore().tx((db) => {
+export async function updateUser(id: string, input: { role: Role; active: boolean }, actor: User): Promise<void> {
+  await getStore().tx((db) => {
     const u = db.users.find((x) => x.id === id);
     if (!u) throw new AppError('Utilisateur introuvable.', 404);
     if (!ROLES.includes(input.role)) throw new AppError('Rôle invalide.');
@@ -914,8 +999,8 @@ export function updateUser(id: string, input: { role: Role; active: boolean }, a
   });
 }
 
-export function changePassword(userId: string, current: string, next: string, keepSessionHash: string | null): void {
-  getStore().tx((db) => {
+export async function changePassword(userId: string, current: string, next: string, keepSessionHash: string | null): Promise<void> {
+  await getStore().tx((db) => {
     const u = db.users.find((x) => x.id === userId);
     if (!u || !verifyPassword(current, u.passwordHash, u.salt)) throw new AppError('Mot de passe actuel incorrect.');
     assertPassword(next);
@@ -930,8 +1015,8 @@ export function changePassword(userId: string, current: string, next: string, ke
 
 // ───────────────────────── Demandes « avec chauffeur » ─────────────────────────
 
-export function createDriverRequest(input: { name: string; email: string; phone: string; dateUtc: number | null; from: string; to: string; need: string }): void {
-  getStore().tx((db) => {
+export async function createDriverRequest(input: { name: string; email: string; phone: string; dateUtc: number | null; from: string; to: string; need: string }): Promise<void> {
+  await getStore().tx((db) => {
     const customerError = validateCustomer({ name: input.name.trim(), email: input.email.trim(), phone: input.phone.trim(), licenseNumber: '' }, false);
     if (customerError) throw new AppError(customerError);
     if (input.need.trim().length < 10) throw new AppError('Décrivez votre besoin en quelques mots.');
@@ -953,8 +1038,8 @@ export function createDriverRequest(input: { name: string; email: string; phone:
   });
 }
 
-export function markDriverRequest(id: string, status: 'nouvelle' | 'traitee', actor: string): void {
-  getStore().tx((db) => {
+export async function markDriverRequest(id: string, status: 'nouvelle' | 'traitee', actor: string): Promise<void> {
+  await getStore().tx((db) => {
     const r = db.driverRequests.find((x) => x.id === id);
     if (!r) throw new AppError('Demande introuvable.', 404);
     r.status = status;

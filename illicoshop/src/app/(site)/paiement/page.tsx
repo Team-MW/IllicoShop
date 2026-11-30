@@ -14,7 +14,7 @@ export const metadata: Metadata = { title: 'Confirmation du paiement', robots: {
  */
 export default async function PaymentReturnPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
-  let db = getStore().read();
+  let db = (await getStore().read());
   const res = findByToken(db, sp.token);
   const find = () => db.payments.find((p) => p.id === sp.rec && p.reservationId === res?.id) ?? db.deposits.find((d) => d.id === sp.rec && d.reservationId === res?.id);
   let rec = res ? find() : undefined;
@@ -22,7 +22,7 @@ export default async function PaymentReturnPage({ searchParams }: { searchParams
   if (rec?.status === 'pending') {
     // Webhook en retard ou manqué : on demande directement l'état au prestataire.
     await syncRecord(rec.id).catch(() => false);
-    db = getStore().read();
+    db = (await getStore().read());
     rec = find();
   }
 

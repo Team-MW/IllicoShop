@@ -4,8 +4,8 @@ import { getStore } from '@/lib/db';
 
 export const metadata: Metadata = { title: 'Conditions de location' };
 
-export default function ConditionsPage() {
-  const s = getStore().read().settings;
+export default async function ConditionsPage() {
+  const s = (await getStore().read()).settings;
   return (
     <LegalPage title="Conditions de location">
       <h2>1. Objet</h2>

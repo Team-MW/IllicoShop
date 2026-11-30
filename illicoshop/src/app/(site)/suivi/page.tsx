@@ -24,7 +24,7 @@ const STATUS_HELP: Record<ReservationStatus, string> = {
 
 export default async function SuiviPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
-  const db = getStore().read();
+  const db = (await getStore().read());
   const res = findByToken(db, sp.token);
 
   if (!res) {

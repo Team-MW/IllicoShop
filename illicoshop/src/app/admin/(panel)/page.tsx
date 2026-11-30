@@ -28,8 +28,8 @@ function ResList({ items, when }: { items: Reservation[]; when: 'startUtc' | 'en
   );
 }
 
-export default function DashboardPage() {
-  const db = getStore().read();
+export default async function DashboardPage() {
+  const db = (await getStore().read());
   const now = Date.now();
   const dayStart = parisDayStart(now);
   const dayEnd = parisDayStart(now, 1);

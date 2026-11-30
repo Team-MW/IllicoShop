@@ -10,6 +10,12 @@ export interface AppConfig {
   adminPassword: string | null;
   /** true = stockage temporaire (hébergement sans disque persistant) : les données peuvent disparaître. */
   ephemeralStorage: boolean;
+  supabaseUrl: string | null;
+  supabaseSecretKey: string | null;
+  /** Préfixe des fichiers d'état dans le bucket (permet d'isoler des tests). */
+  supabasePrefix: string;
+  /** 'storage' (défaut, aucun SQL requis) ou 'table' (table Postgres créée par db/001_etat_application.sql). */
+  supabaseBackend: 'storage' | 'table';
 }
 
 export const DEMO_ADMIN = { email: 'admin@illicoshop.local', password: 'illico-demo-2026' };
@@ -21,13 +27,18 @@ export function getConfig(): AppConfig {
   // Hébergement serverless (Vercel, Lambda…) : le disque est en lecture seule, seul /tmp est inscriptible
   // et il n'est ni durable ni partagé entre instances. Sans DATA_DIR explicite, on s'y replie pour la démo.
   const serverless = !!(env.VERCEL || env.AWS_LAMBDA_FUNCTION_NAME);
-  const ephemeralStorage = serverless && !env.DATA_DIR;
+  const supabase = !!(env.SUPABASE_URL && env.SUPABASE_SECRET_KEY);
+  const ephemeralStorage = serverless && !env.DATA_DIR && !supabase;
   const vercelUrl = env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${env.VERCEL_PROJECT_PRODUCTION_URL}` : null;
   return {
     mode,
     publicUrl: (env.PUBLIC_URL || vercelUrl || `http://localhost:${port}`).replace(/\/+$/, ''),
     dataDir: env.DATA_DIR ? path.resolve(env.DATA_DIR) : ephemeralStorage ? '/tmp/illicoshop-data' : path.join(process.cwd(), 'data'),
     ephemeralStorage,
+    supabaseUrl: supabase ? env.SUPABASE_URL!.replace(/\/+$/, '') : null,
+    supabaseSecretKey: supabase ? env.SUPABASE_SECRET_KEY! : null,
+    supabasePrefix: env.SUPABASE_STATE_PREFIX || 'db',
+    supabaseBackend: env.SUPABASE_STATE === 'table' ? 'table' : 'storage',
     stripeSecretKey: env.STRIPE_SECRET_KEY || null,
     stripeWebhookSecret: env.STRIPE_WEBHOOK_SECRET || null,
     adminEmail: env.ADMIN_EMAIL || null,

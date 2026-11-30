@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: 'Demandes chauffeur' };
 
 export default async function DriverRequestsPage() {
   await requireUser('agent');
-  const requests = [...getStore().read().driverRequests].sort((a, b) => b.createdAt - a.createdAt);
+  const requests = [...(await getStore().read()).driverRequests].sort((a, b) => b.createdAt - a.createdAt);
   return (
     <>
       <PageHeader title="Demandes « avec chauffeur »" subtitle="Reçues depuis le site. Aucun prix n’est calculé automatiquement : à traiter par l’agence." />

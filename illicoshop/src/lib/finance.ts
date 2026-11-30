@@ -59,6 +59,7 @@ export function departureBlockers(res: Reservation, payments: PaymentRecord[], d
   }
   if (!res.dossier.licenseChecked) blockers.push('Permis de conduire non vérifié.');
   if (!res.dossier.idChecked) blockers.push('Pièce d’identité non vérifiée.');
+  if (!res.contract?.signedAt) blockers.push('Contrat de location non signé.');
   return blockers;
 }
 

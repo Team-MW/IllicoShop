@@ -19,8 +19,8 @@ const PROMISES: { icon: IconName; title: string; text: string }[] = [
   { icon: 'clock', title: 'Un suivi clair', text: 'Statut de la réservation, paiements, caution : tout est visible à tout moment depuis votre lien de suivi.' },
 ];
 
-export default function HomePage() {
-  const db = getStore().read();
+export default async function HomePage() {
+  const db = (await getStore().read());
   const now = Date.now();
   const def = defaultPeriod(now);
   const period = readPeriod({}, now);

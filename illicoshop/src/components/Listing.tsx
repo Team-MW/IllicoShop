@@ -9,7 +9,7 @@ import { fmtDateTime } from '@/lib/time';
 import type { VehicleCategory } from '@/lib/types';
 
 /** Page de résultats commune aux utilitaires et aux remorques. Seuls les véhicules publiés apparaissent. */
-export function Listing({
+export async function Listing({
   sp,
   path,
   title,
@@ -22,7 +22,7 @@ export function Listing({
   categories: VehicleCategory[];
   emptyText: string;
 }) {
-  const db = getStore().read();
+  const db = (await getStore().read());
   const period = readPeriod(sp);
   const cat = categories.find((c) => c === sp.cat) ?? null;
   const q = periodQuery(period);

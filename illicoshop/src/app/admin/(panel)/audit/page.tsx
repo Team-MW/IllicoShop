@@ -9,9 +9,7 @@ export const metadata: Metadata = { title: 'Journal d’audit' };
 export default async function AuditPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   await requireUser('responsable');
   const q = ((await searchParams).q ?? '').trim().toLowerCase();
-  const entries = getStore()
-    .read()
-    .audit.filter((e) => !q || [e.userEmail, e.action, e.target, e.detail].some((f) => f.toLowerCase().includes(q)))
+  const entries = (await getStore().read()).audit.filter((e) => !q || [e.userEmail, e.action, e.target, e.detail].some((f) => f.toLowerCase().includes(q)))
     .slice(-300)
     .reverse();
   return (

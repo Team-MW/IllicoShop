@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: 'Simulation de paiement', robots: { i
 export default async function SimulationPage({ params }: { params: Promise<{ sid: string }> }) {
   if (getConfig().mode !== 'demo' || paymentProviderName() !== 'simulation') notFound();
   const { sid } = await params;
-  const sim = getStore().read().simSessions.find((s) => s.id === sid);
+  const sim = (await getStore().read()).simSessions.find((s) => s.id === sid);
   if (!sim) notFound();
   const choices = [
     ['success', sim.kind === 'deposit' ? 'Empreinte autorisée' : 'Paiement réussi', 'btn btn-primary'],

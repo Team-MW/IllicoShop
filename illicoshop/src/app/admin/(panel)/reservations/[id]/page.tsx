@@ -10,7 +10,7 @@ import { getConfig } from '@/lib/config';
 import { getStore } from '@/lib/db';
 import { computeTotals, currentDeposit, departureBlockers, depositView, depositWindowOpensAt, isDepositActive } from '@/lib/finance';
 import { DEPOSIT_LABEL, DEPOSIT_TONE, METHOD_LABEL, PAYMENT_STATUS_LABEL, STATUS_LABEL, STATUS_TONE, euro, euroOr, eurosInput } from '@/lib/format';
-import { allowedTransitions } from '@/lib/services';
+import { DOCUMENT_KINDS, allowedTransitions } from '@/lib/services';
 import { fmtDateTime, fmtShortDateTime } from '@/lib/time';
 
 export const metadata: Metadata = { title: 'Réservation' };
@@ -25,7 +25,7 @@ const TRANSITION_LABEL: Record<string, [string, string]> = {
 export default async function ReservationDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser('agent');
   const { id } = await params;
-  const db = getStore().read();
+  const db = (await getStore().read());
   const res = db.reservations.find((r) => r.id === id);
   if (!res) notFound();
   const now = Date.now();
@@ -40,6 +40,7 @@ export default async function ReservationDetailPage({ params }: { params: Promis
   const open = ['attente_validation', 'confirmee'].includes(res.status);
   const trackUrl = `${getConfig().publicUrl}/suivi?token=${res.token}`;
   const refundable = records.filter((p) => p.kind === 'payment' && p.status === 'succeeded');
+  const docs = res.documents ?? [];
   const km = res.departure && res.return ? res.return.km - res.departure.km : null;
   const extraKm = km !== null && res.quote.includedKm !== null ? Math.max(0, km - res.quote.includedKm) : null;
 
@@ -79,11 +80,35 @@ export default async function ReservationDetailPage({ params }: { params: Promis
             <dd>{res.customer.phone}</dd>
             <dt className="text-muted">Permis</dt>
             <dd>{res.customer.licenseNumber || <span className="text-muted italic">non renseigné</span>}</dd>
+            <dt className="text-muted">Adresse</dt>
+            <dd>{res.customer.address || <span className="text-muted italic">à compléter</span>}</dd>
             <dt className="text-muted">Origine</dt>
             <dd>
               {res.source === 'agence' ? 'Créée par l’agence' : 'Site web'} · {fmtShortDateTime(res.createdAt)}
             </dd>
           </dl>
+          <div className="mt-4">
+            <Details summary="Compléter la fiche client (pour le contrat)">
+              <ActionForm action={A.updateCustomerAction} className="grid gap-3 sm:grid-cols-2">
+                <Id id={res.id} />
+                <fieldset disabled={res.status === 'cloturee'} className="contents">
+                  <Field label="Nom et prénom" name="name" defaultValue={res.customer.name} required />
+                  <Field label="Téléphone" name="phone" defaultValue={res.customer.phone} required />
+                  <Field label="E-mail" name="email" type="email" defaultValue={res.customer.email} required />
+                  <Field label="Adresse complète" name="address" defaultValue={res.customer.address ?? ''} />
+                  <Field label="Date de naissance" name="birthDate" type="date" defaultValue={res.customer.birthDate ?? ''} />
+                  <Field label="Lieu de naissance" name="birthPlace" defaultValue={res.customer.birthPlace ?? ''} />
+                  <Field label="N° de permis" name="licenseNumber" defaultValue={res.customer.licenseNumber} />
+                  <Field label="N° de pièce d’identité" name="idNumber" defaultValue={res.customer.idNumber ?? ''} />
+                  <Field label="Permis délivré le" name="licenseDate" type="date" defaultValue={res.customer.licenseDate ?? ''} />
+                  <Field label="Permis délivré à" name="licensePlace" defaultValue={res.customer.licensePlace ?? ''} />
+                </fieldset>
+                <div className="sm:col-span-2">
+                  <SubmitButton className="btn btn-dark btn-sm">Enregistrer la fiche</SubmitButton>
+                </div>
+              </ActionForm>
+            </Details>
+          </div>
           <div className="mt-4">
             <span className="label">Lien de suivi du client (secret : à transmettre uniquement au client)</span>
             <input readOnly value={trackUrl} className="input font-mono text-xs" aria-label="Lien de suivi" />
@@ -289,6 +314,30 @@ export default async function ReservationDetailPage({ params }: { params: Promis
           </ActionForm>
 
           <div className="mt-5 border-t border-line pt-4">
+            <span className="label">Contrat de location</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <Link href={`/admin/reservations/${res.id}/contrat`} className="btn btn-outline btn-sm">
+                Ouvrir / imprimer le contrat
+              </Link>
+              {res.contract?.signedAt ? <Badge tone="success">Signé</Badge> : <Badge tone="warning">Non signé</Badge>}
+              {open && (
+                <ActionForm action={A.contractSignedAction} className="flex items-center gap-2">
+                  <Id id={res.id} />
+                  <input type="hidden" name="signed" value={res.contract?.signedAt ? '0' : '1'} />
+                  <SubmitButton className="btn btn-dark btn-sm" confirm={res.contract?.signedAt ? 'Annuler la signature enregistrée ?' : undefined}>
+                    {res.contract?.signedAt ? 'Annuler la signature' : 'Contrat signé par le client'}
+                  </SubmitButton>
+                </ActionForm>
+              )}
+            </div>
+            {res.contract?.signedAt && (
+              <p className="mt-1.5 text-xs text-muted">
+                Signature enregistrée le {fmtShortDateTime(res.contract.signedAt)} par {res.contract.signedBy}
+              </p>
+            )}
+          </div>
+
+          <div className="mt-5 border-t border-line pt-4">
             <span className="label">Départ</span>
             {res.departure ? (
               <p className="text-sm">
@@ -352,6 +401,66 @@ export default async function ReservationDetailPage({ params }: { params: Promis
               <SubmitButton className="btn btn-dark btn-sm" confirm="Clôturer définitivement ce dossier ?">
                 Clôturer le dossier
               </SubmitButton>
+            </ActionForm>
+          )}
+        </Panel>
+
+        <Panel title="Pièces du dossier" className="lg:col-span-2" aside={<Badge>{docs.length} document{docs.length > 1 ? 's' : ''}</Badge>}>
+          <p className="mb-4 text-xs text-muted">Stockage privé, réservé à l’agence : chaque consultation est tracée dans le journal d’audit. Ne déposez jamais de photo de carte bancaire.</p>
+          {docs.length ? (
+            <ul className="mb-5 divide-y divide-line text-sm">
+              {docs.map((d) => (
+                <li key={d.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5">
+                  <span>
+                    <strong>{DOCUMENT_KINDS[d.kind]}</strong> · {d.name}
+                    <span className="block text-xs text-muted">
+                      {(d.size / 1024).toFixed(0)} Ko · déposé le {fmtShortDateTime(d.uploadedAt)} par {d.by}
+                    </span>
+                  </span>
+                  <span className="flex items-center gap-2">
+                    <a href={`/admin/documents/${res.id}/${d.id}`} target="_blank" rel="noopener noreferrer" className="btn btn-outline btn-sm">
+                      Consulter
+                    </a>
+                    {canManage && (
+                      <ActionForm action={A.removeDocumentAction} className="">
+                        <Id id={res.id} />
+                        <input type="hidden" name="docId" value={d.id} />
+                        <SubmitButton className="btn btn-danger btn-sm" confirm="Supprimer définitivement ce document ?">
+                          Supprimer
+                        </SubmitButton>
+                      </ActionForm>
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className="mb-5">
+              <Empty>Aucune pièce déposée.</Empty>
+            </div>
+          )}
+          {res.status !== 'cloturee' && (
+            <ActionForm action={A.uploadDocumentAction} className="grid items-end gap-3 sm:grid-cols-[1fr_2fr_auto]" resetOnSuccess>
+              <Id id={res.id} />
+              <div>
+                <label className="label" htmlFor="kind">
+                  Type de pièce
+                </label>
+                <select id="kind" name="kind" className="input">
+                  {Object.entries(DOCUMENT_KINDS).map(([k, l]) => (
+                    <option key={k} value={k}>
+                      {l}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="label" htmlFor="file">
+                  Fichier (PDF, JPEG, PNG ou WebP — 4 Mo max.)
+                </label>
+                <input id="file" name="file" type="file" required accept="application/pdf,image/jpeg,image/png,image/webp" className="input file:mr-3 file:rounded-full file:border-0 file:bg-ink file:px-3 file:py-1 file:text-xs file:font-semibold file:text-white" />
+              </div>
+              <SubmitButton className="btn btn-dark btn-sm mb-1">Déposer</SubmitButton>
             </ActionForm>
           )}
         </Panel>

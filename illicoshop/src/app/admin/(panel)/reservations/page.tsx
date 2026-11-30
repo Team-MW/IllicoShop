@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: 'Réservations' };
 
 export default async function ReservationsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
-  const db = getStore().read();
+  const db = (await getStore().read());
   const statut = (Object.keys(STATUS_LABEL) as ReservationStatus[]).find((s) => s === sp.statut) ?? null;
   const q = (sp.q ?? '').trim().toLowerCase();
   const rows = db.reservations
