@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { Icon } from './Icon';
 import { LogoMark } from './LogoMark';
+import { MobileMenu } from './MobileMenu';
 import { OrConfirm } from './Badge';
 import { GUIDE_PAGES, RENTAL_PAGES } from '@/content/links';
 import type { Settings } from '@/lib/types';
@@ -43,7 +44,7 @@ export function Header({ trailers = false }: { trailers?: boolean }) {
           <Link href="/suivi" className="btn btn-sm hidden border border-white/25 text-white hover:border-lime hover:text-lime sm:inline-flex">
             Suivre ma réservation
           </Link>
-          <details className="group lg:hidden">
+          <MobileMenu className="group lg:hidden">
             <summary className="flex size-11 cursor-pointer list-none items-center justify-center rounded-full border border-white/25 [&::-webkit-details-marker]:hidden" aria-label="Menu">
               <Icon name="menu" className="size-5 group-open:hidden" />
               <Icon name="x" className="hidden size-5 group-open:block" />
@@ -55,7 +56,7 @@ export function Header({ trailers = false }: { trailers?: boolean }) {
                 </Link>
               ))}
             </nav>
-          </details>
+          </MobileMenu>
         </div>
       </div>
     </header>
