@@ -135,7 +135,11 @@ test('pas de double réservation, idempotence, brouillons non réservables', asy
   // Véhicule proposé (brouillon) : ni réservable ni publiable tant qu'il n'est pas confirmé.
   await assert.rejects(async () => book('R01'), /pas réservable/);
   // Véhicule publié « tarif sur demande » : visible, mais pas réservable en ligne.
-  await assert.rejects(async () => book('U03'), /Tarif non défini/);
+  await getStore().tx((d) => void (d.vehicles.find((v) => v.id === 'U04')!.pricePerDayCents = null));
+  await assert.rejects(async () => book('U04'), /Tarif non défini/);
+  await getStore().tx((d) => void (d.vehicles.find((v) => v.id === 'U04')!.pricePerDayCents = 8000));
+  // Tous les véhicules du parc ont un tarif de départ.
+  assert.deepEqual((await getStore().read()).vehicles.filter((v) => v.status === 'publie' && v.id !== 'U02').map((v) => `${v.id}:${v.pricePerDayCents! / 100}`), ['U01:80', 'U03:80', 'U04:80', 'U05:95', 'U06:90', 'U07:90', 'C01:190', 'C02:260']);
   await assert.rejects(async () => svc.setVehiclePublished('R01', true, ACTOR), /Publication refusée/);
   assert.equal(svc.findByToken((await getStore().read()), 'x'.repeat(48)), null);
 });

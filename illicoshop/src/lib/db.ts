@@ -3,10 +3,10 @@ import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { DEMO_ADMIN, clerkEnabled, customAdmin, getConfig } from './config';
 import { hashPassword } from './password';
-import { defaultSettings, seedOptions, seedVehicles } from './seed';
+import { DEFAULT_PRICES, defaultSettings, seedOptions, seedVehicles } from './seed';
 import type { Db } from './types';
 
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 
 export const newId = (prefix: string) => `${prefix}_${randomBytes(8).toString('hex')}`;
 
@@ -65,6 +65,19 @@ function unpublishPhotolessBoxTruck(db: Db): void {
   if (v && v.status === 'publie' && v.photos.length === 0 && !busy) v.status = 'brouillon';
 }
 
+/**
+ * Version 4 : tarifs journaliers de départ pour les véhicules qui n'en avaient pas.
+ * Un prix déjà saisi par l'agence n'est jamais modifié.
+ */
+function applyDefaultPrices(db: Db, fresh: Db): void {
+  for (const v of db.vehicles) {
+    const model = fresh.vehicles.find((x) => x.id === v.id);
+    if (!model || model.name !== v.name) continue; // véhicule renommé ou remplacé par l'agence : on n'y touche pas
+    if (v.pricePerDayCents === null && DEFAULT_PRICES[v.id]) v.pricePerDayCents = DEFAULT_PRICES[v.id];
+    if (v.note === 'Caractéristiques indicatives du modèle : la version exacte, le tarif et la caution sont à confirmer par l’agence.') v.note = model.note;
+  }
+}
+
 /** Migrations : complète une base plus ancienne sans rien écraser. */
 function migrate(db: Db): Db {
   const fresh = emptyDb(Date.now());
@@ -72,6 +85,7 @@ function migrate(db: Db): Db {
   merged.settings = { ...fresh.settings, ...db.settings, agency: { ...fresh.settings.agency, ...db.settings?.agency } };
   if ((db.version ?? 1) < 2) addRealFleet(merged, fresh);
   if ((db.version ?? 1) < 3) unpublishPhotolessBoxTruck(merged);
+  if ((db.version ?? 1) < 4) applyDefaultPrices(merged, fresh);
   merged.version = DB_VERSION;
   return merged;
 }

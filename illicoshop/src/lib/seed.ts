@@ -42,6 +42,17 @@ const blank = {
   photos: [],
 } satisfies Partial<Vehicle>;
 
+/** Tarifs journaliers par défaut (en centimes). Estimations de départ, modifiables dans l'espace agence. */
+export const DEFAULT_PRICES: Record<string, number> = {
+  U03: 8000, // Peugeot Boxer
+  U04: 8000, // Fiat Ducato
+  U05: 9500, // Mercedes Sprinter III
+  U06: 9000, // Fourgon Iveco
+  U07: 9000, // Fourgon Iveco (2)
+  C01: 19000, // Renault Midlum
+  C02: 26000, // Renault Premium
+};
+
 const wm = (file: string, url: string, credit: string, license: string) => ({ url: `/vehicles/${file}`, credit, license, sourceUrl: `https://commons.wikimedia.org/wiki/File:${url}` });
 
 /**
@@ -51,8 +62,10 @@ const wm = (file: string, url: string, credit: string, license: string) => ({ ur
  * Les immatriculations ne figurent pas ici : elles se saisissent dans l'espace agence (usage interne).
  */
 export function seedVehicles(now: number): Vehicle[] {
-  const INDICATIVE = 'Caractéristiques indicatives du modèle : la version exacte, le tarif et la caution sont à confirmer par l’agence.';
+  const INDICATIVE = 'Caractéristiques indicatives du modèle : la version exacte et la caution sont à confirmer par l’agence.';
   const van = { seats: 3, fuel: 'Diesel', license: 'B', tailLift: false } satisfies Partial<Vehicle>;
+  // Tarifs journaliers de départ, estimés d'après les prix habituels du marché : à ajuster par l'agence.
+  const price = (id: string) => ({ pricePerDayCents: DEFAULT_PRICES[id] ?? null });
   const fleet = (id: string, name: string, category: Vehicle['category'], description: string, specs: Partial<Vehicle>, photos: Vehicle['photos']): Vehicle => ({
     ...blank,
     id,
@@ -105,27 +118,27 @@ export function seedVehicles(now: number): Vehicle[] {
       tailLift: true,
       createdAt: now,
     },
-    fleet('U03', 'Peugeot Boxer', 'fourgon', 'Fourgon tôlé 3 places, pour le transport de marchandises, de matériel ou un déménagement. Volume utile de 8 à 17 m³ selon la version. Se conduit avec le permis B.', van, [
+    fleet('U03', 'Peugeot Boxer', 'fourgon', 'Fourgon tôlé 3 places, pour le transport de marchandises, de matériel ou un déménagement. Volume utile de 8 à 17 m³ selon la version. Se conduit avec le permis B.', { ...van, ...price('U03') }, [
       wm('peugeot-boxer-1.jpg', 'Peugeot_Boxer_Kastenwagen_L3H2_(III,_2._Facelift)_–_f_11102025.jpg', 'M 93', 'CC BY-SA 3.0 de'),
     ]),
-    fleet('U04', 'Fiat Ducato', 'fourgon', 'Fourgon tôlé 3 places, pratique et maniable, pour vos transports et déménagements. Volume utile de 8 à 17 m³ selon la version. Se conduit avec le permis B.', van, [
+    fleet('U04', 'Fiat Ducato', 'fourgon', 'Fourgon tôlé 3 places, pratique et maniable, pour vos transports et déménagements. Volume utile de 8 à 17 m³ selon la version. Se conduit avec le permis B.', { ...van, ...price('U04') }, [
       wm('fiat-ducato-1.jpg', 'Fiat_Ducato_Kastenwagen_L2_(III,_Facelift)_–_f_16082025.jpg', 'M 93', 'CC BY-SA 3.0 de'),
       wm('fiat-ducato-2.jpg', 'Fiat_Ducato_Kastenwagen_L2_(III,_Facelift)_–_h_16082025.jpg', 'M 93', 'CC BY-SA 3.0 de'),
     ]),
-    fleet('U05', 'Mercedes Sprinter III', 'fourgon', 'Grand fourgon tôlé 3 places, confortable sur les longs trajets et adapté aux chargements volumineux. Volume utile jusqu’à 17 m³ selon la version. Se conduit avec le permis B.', van, [
+    fleet('U05', 'Mercedes Sprinter III', 'fourgon', 'Grand fourgon tôlé 3 places, confortable sur les longs trajets et adapté aux chargements volumineux. Volume utile jusqu’à 17 m³ selon la version. Se conduit avec le permis B.', { ...van, ...price('U05') }, [
       wm('mercedes-sprinter-1.jpg', '2018_MB_Sprinter_2.jpg', 'Herranderssvensson', 'CC BY-SA 3.0'),
       wm('mercedes-sprinter-2.jpg', '2018_MB_Sprinter_4.jpg', 'Herranderssvensson', 'CC BY-SA 3.0'),
     ]),
-    fleet('U06', 'Fourgon Iveco', 'fourgon', 'Fourgon tôlé 3 places, robuste, pour le transport de charges et de matériel. Volume utile jusqu’à 19,6 m³ selon la version.', { ...van, license: 'B (jusqu’à 3,5 t de PTAC)' }, [
+    fleet('U06', 'Fourgon Iveco', 'fourgon', 'Fourgon tôlé 3 places, robuste, pour le transport de charges et de matériel. Volume utile jusqu’à 19,6 m³ selon la version.', { ...van, license: 'B (jusqu’à 3,5 t de PTAC)', ...price('U06') }, [
       wm('iveco-1.jpg', '2014_Iveco_Daily_35_S13_MWB_2.3.jpg', 'Vauxford', 'CC BY-SA 4.0'),
     ]),
-    fleet('U07', 'Fourgon Iveco (2)', 'fourgon', 'Fourgon tôlé 3 places, robuste, pour le transport de charges et de matériel. Volume utile jusqu’à 19,6 m³ selon la version.', { ...van, license: 'B (jusqu’à 3,5 t de PTAC)' }, [
+    fleet('U07', 'Fourgon Iveco (2)', 'fourgon', 'Fourgon tôlé 3 places, robuste, pour le transport de charges et de matériel. Volume utile jusqu’à 19,6 m³ selon la version.', { ...van, license: 'B (jusqu’à 3,5 t de PTAC)', ...price('U07') }, [
       wm('iveco-2.jpg', 'Iveco_Daily_(2019)_IMG_5686.jpg', 'Alexander Migl', 'CC BY-SA 4.0'),
     ]),
-    fleet('C01', 'Renault Midlum', 'camion', 'Camion porteur avec caisse, pour les transports volumineux et les gros déménagements. Poids lourd de 7,5 à 18 tonnes de PTAC selon la version : il ne se conduit pas avec le permis B.', { fuel: 'Diesel', license: 'C1 ou C selon le PTAC' }, [
+    fleet('C01', 'Renault Midlum', 'camion', 'Camion porteur avec caisse, pour les transports volumineux et les gros déménagements. Poids lourd de 7,5 à 18 tonnes de PTAC selon la version : il ne se conduit pas avec le permis B.', { fuel: 'Diesel', license: 'C1 ou C selon le PTAC', ...price('C01') }, [
       wm('renault-midlum-1.jpg', 'Renault_Midlum_livraison_blanc_-_Strasbourg.JPG', 'Kevin.B', 'CC BY-SA 3.0'),
     ]),
-    fleet('C02', 'Renault Premium', 'camion', 'Camion porteur de grande capacité avec caisse, pour les charges importantes. Poids lourd : il se conduit avec le permis C.', { fuel: 'Diesel', license: 'C' }, [
+    fleet('C02', 'Renault Premium', 'camion', 'Camion porteur de grande capacité avec caisse, pour les charges importantes. Poids lourd : il se conduit avec le permis C.', { fuel: 'Diesel', license: 'C', ...price('C02') }, [
       wm('renault-premium-1.jpg', 'Renault_Premium_de_la_gendarmerie_mobile.jpg', 'Domenjod', 'CC BY-SA 3.0'),
     ]),
     {
