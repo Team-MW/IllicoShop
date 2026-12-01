@@ -92,5 +92,7 @@ export const fmtShortDateTime = (utcMs: number) => `${fmtShortDate(utcMs)} ${tim
 export function addParisDays(utcMs: number, days: number): number {
   const p = utcMsToParisParts(utcMs);
   const d = new Date(Date.UTC(p.y, p.m - 1, p.d + days));
-  return parisLocalToUtcMs(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate(), p.h, p.min) ?? utcMs + days * DAY;
+  const local = parisLocalToUtcMs(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate(), p.h, p.min);
+  // Les secondes et millisecondes de l'instant d'origine sont conservées.
+  return local === null ? utcMs + days * DAY : local + (((utcMs % 60_000) + 60_000) % 60_000);
 }

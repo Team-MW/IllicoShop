@@ -41,6 +41,7 @@ export default async function ReservationPage({ params, searchParams }: { params
         rentalCents={quote.rentalCents}
         depositLabel={euroOr(quote.depositCents)}
         options={options}
+        advancePercent={db.settings.paymentMode === 'acompte' ? db.settings.advancePercent : null}
       />
     </div>
   );

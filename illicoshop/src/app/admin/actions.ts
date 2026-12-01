@@ -83,6 +83,13 @@ export async function setStatusAction(_p: ActionState, fd: FormData) {
   return run('agent', async (u) => await svc.setReservationStatus(str(fd, 'id'), str(fd, 'to') as ReservationStatus, u.email, orNull(str(fd, 'note'))));
 }
 
+export async function extendReservationAction(_p: ActionState, fd: FormData) {
+  return run('agent', async (u) => {
+    const out = await svc.extendReservation({ id: str(fd, 'id') }, required(parseIntOrNull(fd.get('days'), 'Nombre de jours'), 'Nombre de jours'), u.email);
+    return `Location prolongée : +${(out.extraCents / 100).toFixed(2).replace('.', ',')} € à régler.`;
+  });
+}
+
 export async function tpePaymentAction(_p: ActionState, fd: FormData) {
   return run('agent', async (u) => {
     await svc.recordTpePayment(str(fd, 'id'), { amountCents: required(parseEuros(fd.get('amount')), 'Montant'), tpeRef: str(fd, 'tpeRef'), last4: str(fd, 'last4') }, u.email);

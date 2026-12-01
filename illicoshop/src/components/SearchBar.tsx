@@ -1,7 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useEffect, useRef, useState } from 'react';
+import { billableDays } from '@/lib/pricing';
+import { parseParisInput } from '@/lib/time';
 import { Icon } from './Icon';
 
 const SLOTS: string[] = [];
@@ -39,6 +42,7 @@ export function SearchBar({
   hidden = {},
   stacked = false,
   trailers = false,
+  live = false,
 }: {
   debut: string;
   fin: string;
@@ -51,12 +55,39 @@ export function SearchBar({
   stacked?: boolean;
   /** Affiche l'onglet « Remorques » (uniquement s'il y en a à louer). */
   trailers?: boolean;
+  /** Simulateur : le prix se recalcule tout seul dès qu'une date change, sans bouton à cliquer. */
+  live?: boolean;
 }) {
   const [tab, setTab] = useState<Tab>('utilitaires');
   const [sd, setSd] = useState(debut.slice(0, 10));
   const [st, setSt] = useState(debut.slice(11, 16));
   const [ed, setEd] = useState(fin.slice(0, 10));
   const [et, setEt] = useState(fin.slice(11, 16));
+  const router = useRouter();
+  const first = useRef(true);
+  // Mode simulateur : chaque changement de date met la page à jour (prix et disponibilité recalculés par le serveur).
+  useEffect(() => {
+    if (!live) return;
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    if (!sd || !ed) return;
+    const query = new URLSearchParams({ ...hidden, debut: `${sd}T${st}`, fin: `${ed}T${et}` });
+    router.replace(`${action}?${query}`, { scroll: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sd, st, ed, et]);
+
+  const startUtc = parseParisInput(`${sd}T${st}`);
+  const endUtc = parseParisInput(`${ed}T${et}`);
+  const days = startUtc !== null && endUtc !== null && endUtc > startUtc ? billableDays(startUtc, endUtc) : null;
+  const shiftEnd = (delta: number) => {
+    const d = new Date(`${ed}T12:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + delta);
+    const next = d.toISOString().slice(0, 10);
+    if (next >= sd) setEd(next);
+  };
+
   const slots = (current: string) => (SLOTS.includes(current) ? SLOTS : [...SLOTS, current].sort());
 
   // 16 px sur téléphone et tablette : en dessous, iOS zoome sur le champ à chaque saisie.
@@ -130,9 +161,30 @@ export function SearchBar({
           </label>
         </div>
       ))}
-      <button type="submit" className={`col-span-2 ${stacked ? 'btn btn-outline' : 'btn btn-primary btn-lg lg:col-span-1 lg:px-6'}`}>
-        {submitLabel}
-      </button>
+      {live ? (
+        <div className="col-span-2 flex items-center justify-between gap-3 rounded-lg bg-paper px-3 py-2">
+          <span className="text-sm font-semibold">
+            Durée : <span aria-live="polite">{days === null ? '—' : `${days} jour${days > 1 ? 's' : ''}`}</span>
+          </span>
+          <span className="flex items-center gap-2">
+            <button type="button" onClick={() => shiftEnd(-1)} disabled={days === null || days <= 1} className="btn btn-outline btn-sm" aria-label="Retirer un jour">
+              − 1 jour
+            </button>
+            <button type="button" onClick={() => shiftEnd(1)} className="btn btn-dark btn-sm" aria-label="Ajouter un jour">
+              + 1 jour
+            </button>
+          </span>
+          <noscript>
+            <button type="submit" className="btn btn-outline btn-sm">
+              Recalculer
+            </button>
+          </noscript>
+        </div>
+      ) : (
+        <button type="submit" className={`col-span-2 ${stacked ? 'btn btn-outline' : 'btn btn-primary btn-lg lg:col-span-1 lg:px-6'}`}>
+          {submitLabel}
+        </button>
+      )}
     </form>
   );
 

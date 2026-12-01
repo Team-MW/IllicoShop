@@ -17,6 +17,9 @@ export function useKeepValuesSubmit(formAction: (fd: FormData) => void) {
   return (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
+    // Le bouton cliqué fait partie de l'envoi (ex. « Réserver et payer ») : on reporte son nom et sa valeur.
+    const submitter = (e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
+    if (submitter?.name) fd.set(submitter.name, submitter.value);
     startTransition(() => formAction(fd));
   };
 }

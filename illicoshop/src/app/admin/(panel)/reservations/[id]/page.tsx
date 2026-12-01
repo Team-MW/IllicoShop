@@ -10,7 +10,7 @@ import { getConfig } from '@/lib/config';
 import { getStore } from '@/lib/db';
 import { computeTotals, currentDeposit, departureBlockers, depositView, depositWindowOpensAt, isDepositActive } from '@/lib/finance';
 import { DEPOSIT_LABEL, DEPOSIT_TONE, METHOD_LABEL, PAYMENT_STATUS_LABEL, STATUS_LABEL, STATUS_TONE, euro, euroOr, eurosInput } from '@/lib/format';
-import { DOCUMENT_KINDS, allowedTransitions } from '@/lib/services';
+import { DOCUMENT_KINDS, allowedTransitions, extensionPreview } from '@/lib/services';
 import { fmtDateTime, fmtShortDateTime } from '@/lib/time';
 
 export const metadata: Metadata = { title: 'Réservation' };
@@ -45,6 +45,7 @@ export default async function ReservationDetailPage({ params }: { params: Promis
   const trackUrl = `${getConfig().publicUrl}/suivi?token=${res.token}`;
   const refundable = records.filter((p) => p.kind === 'payment' && p.status === 'succeeded');
   const docs = res.documents ?? [];
+  const extension = extensionPreview(db, res);
   const km = res.departure && res.return ? res.return.km - res.departure.km : null;
   const extraKm = km !== null && res.quote.includedKm !== null ? Math.max(0, km - res.quote.includedKm) : null;
 
@@ -178,6 +179,36 @@ export default async function ReservationDetailPage({ params }: { params: Promis
                 </li>
               ))}
             </ul>
+          )}
+          {extension && (
+            <div className="mt-4 rounded-xl border border-line p-4">
+              <p className="text-sm font-bold">Prolonger la location</p>
+              {extension.available ? (
+                <ActionForm action={A.extendReservationAction} className="mt-3 flex flex-wrap items-end gap-3">
+                  <Id id={res.id} />
+                  <div>
+                    <label className="label" htmlFor="days">
+                      Jours à ajouter
+                    </label>
+                    <select id="days" name="days" defaultValue="1" className="input w-auto">
+                      {[1, 2, 3, 4, 5, 6, 7].map((n) => (
+                        <option key={n} value={n}>
+                          {n} jour{n > 1 ? 's' : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <SubmitButton className="btn btn-dark btn-sm mb-1" confirm="Prolonger cette location ? Le prix sera augmenté au tarif figé de la réservation.">
+                    Ajouter
+                  </SubmitButton>
+                  <p className="basis-full text-xs text-muted">
+                    Un jour de plus : +{euro(extension.extraCents)}, retour reporté au {fmtDateTime(extension.newEndUtc)}. Le supplément se règle ensuite au TPE ci-dessous, ou en ligne par le client depuis son lien de suivi.
+                  </p>
+                </ActionForm>
+              ) : (
+                <p className="mt-2 text-sm text-muted">Prolongation impossible : le véhicule est réservé ou bloqué juste après.</p>
+              )}
+            </div>
           )}
           <div className="mt-4 space-y-2">
             {t.dueCents > 0 && !['refusee', 'annulee', 'cloturee'].includes(res.status) && (

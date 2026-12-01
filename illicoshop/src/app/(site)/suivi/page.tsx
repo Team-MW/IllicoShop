@@ -2,13 +2,13 @@ import type { Metadata } from 'next';
 import { Badge } from '@/components/Badge';
 import { Icon } from '@/components/Icon';
 import { SubmitButton } from '@/components/forms';
-import { depositAction, payAction } from '../actions';
+import { depositAction, extendAction, payAction } from '../actions';
 import { KeepLink } from '@/components/KeepLink';
 import { getConfig } from '@/lib/config';
 import { getStore } from '@/lib/db';
 import { computeTotals, currentDeposit, depositView, depositWindowOpensAt, onlinePaymentAmount } from '@/lib/finance';
 import { DEPOSIT_LABEL, DEPOSIT_TONE, METHOD_LABEL, STATUS_LABEL, STATUS_TONE, euro, euroOr } from '@/lib/format';
-import { findByToken } from '@/lib/services';
+import { extensionPreview, findByToken } from '@/lib/services';
 import { fmtDateTime, fmtShortDate, fmtShortDateTime } from '@/lib/time';
 import type { ReservationStatus } from '@/lib/types';
 
@@ -91,6 +91,7 @@ export default async function SuiviPage({ searchParams }: { searchParams: Promis
             : depositNeeded && !depositDone
               ? 'Il reste la caution : l’agence vous indiquera quand et comment la déposer (en ligne ou sur place).'
               : `Tout est prêt. Présentez-vous à l’agence le ${fmtDateTime(res.startUtc)} avec votre permis et une pièce d’identité.`;
+  const extension = extensionPreview(db, res);
   const history = db.payments.filter((p) => p.reservationId === res.id && p.status === 'succeeded').sort((a, b) => a.createdAt - b.createdAt);
 
   return (
@@ -105,6 +106,11 @@ export default async function SuiviPage({ searchParams }: { searchParams: Promis
           </p>
           <KeepLink url={`${getConfig().publicUrl}/suivi?token=${res.token}`} email={res.customer.email} number={res.number} />
         </div>
+      )}
+      {sp.ok && (
+        <p role="status" className="mb-6 rounded-xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900">
+          {sp.ok.slice(0, 300)}
+        </p>
       )}
       {sp.erreur && (
         <p role="alert" className="mb-6 rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-800">
@@ -175,6 +181,22 @@ export default async function SuiviPage({ searchParams }: { searchParams: Promis
               <dd className="font-semibold">{res.customer.name}</dd>
             </div>
           </dl>
+          {extension && (
+            <div className="mt-5 border-t border-line pt-4">
+              <p className="text-sm font-bold">Besoin du véhicule plus longtemps ?</p>
+              {extension.available ? (
+                <form action={extendAction} className="mt-3">
+                  <input type="hidden" name="token" value={res.token} />
+                  <SubmitButton className="btn btn-outline w-full sm:w-auto" confirm={`Ajouter un jour à votre location pour ${euro(extension.extraCents)} ? Le retour sera reporté au ${fmtDateTime(extension.newEndUtc)}.`}>
+                    + 1 jour <span className="font-normal text-muted">(+{euro(extension.extraCents)})</span>
+                  </SubmitButton>
+                  <p className="mt-2 text-xs text-muted">Nouveau retour : {fmtDateTime(extension.newEndUtc)}. Le jour ajouté se règle ensuite ici, en ligne.</p>
+                </form>
+              ) : (
+                <p className="mt-2 text-sm text-muted">Le véhicule est déjà réservé juste après votre location : la prolongation n’est pas possible en ligne. Contactez l’agence.</p>
+              )}
+            </div>
+          )}
         </section>
 
         <section className="card p-5 sm:p-6">

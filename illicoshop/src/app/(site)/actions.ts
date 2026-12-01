@@ -27,7 +27,32 @@ export async function createReservationAction(_prev: ActionState, fd: FormData):
   } catch (e) {
     return failure(e);
   }
+  // « Réserver et payer » : on enchaîne directement sur la page de paiement sécurisée.
+  if (fd.get('intent') === 'pay') {
+    let url: string | null = null;
+    try {
+      url = await svc.startOnlinePayment(token);
+    } catch (e) {
+      if (!(e instanceof AppError || e instanceof ProviderError)) console.error(e);
+    }
+    if (url) redirect(url);
+    redirect(`/suivi?token=${token}&nouveau=1&erreur=${encodeURIComponent('Votre demande est enregistrée, mais le paiement n’a pas pu démarrer. Vous pouvez payer depuis cette page.')}`);
+  }
   redirect(`/suivi?token=${token}&nouveau=1`);
+}
+
+/** Le client ajoute un jour à sa location depuis son lien de suivi. */
+export async function extendAction(fd: FormData): Promise<void> {
+  const token = str(fd, 'token');
+  let query: string;
+  try {
+    const out = await svc.extendReservation({ token }, 1, 'client');
+    query = `ok=${encodeURIComponent(`Un jour ajouté à votre location (+${(out.extraCents / 100).toFixed(2).replace('.', ',').replace(',00', '')} €). Vous pouvez le régler ci-dessous.`)}`;
+  } catch (e) {
+    if (!(e instanceof AppError)) console.error(e);
+    query = `erreur=${encodeURIComponent(e instanceof AppError ? e.message : 'La prolongation n’a pas pu être enregistrée.')}`;
+  }
+  redirect(`/suivi?token=${encodeURIComponent(token)}&${query}`);
 }
 
 async function checkout(fd: FormData, start: (token: string) => Promise<string>): Promise<never> {

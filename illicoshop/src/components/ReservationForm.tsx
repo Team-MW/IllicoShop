@@ -24,6 +24,7 @@ export function ReservationForm({
   rentalCents,
   depositLabel,
   options,
+  advancePercent,
 }: {
   vehicleId: string;
   debut: string;
@@ -33,6 +34,8 @@ export function ReservationForm({
   rentalCents: number;
   depositLabel: string;
   options: OptionChoice[];
+  /** null = paiement de la totalité ; sinon pourcentage d'acompte demandé en ligne. */
+  advancePercent: number | null;
 }) {
   const [state, action, pending] = useActionState(createReservationAction, IDLE);
   const onSubmit = useKeepValuesSubmit(action);
@@ -43,6 +46,7 @@ export function ReservationForm({
 
   const optionTotal = (o: OptionChoice) => (o.mode === 'jour' ? o.priceCents * days : o.priceCents);
   const total = rentalCents + options.filter((o) => selected.includes(o.id)).reduce((s, o) => s + optionTotal(o), 0);
+  const payNow = advancePercent === null ? total : Math.min(total, Math.ceil((total * advancePercent) / 100));
 
   return (
     <form action={action} onSubmit={onSubmit} className="grid grid-cols-1 gap-6 sm:gap-8 lg:grid-cols-[1.5fr_1fr]">
@@ -152,13 +156,19 @@ export function ReservationForm({
               .
             </span>
           </label>
-          <div className="mt-5 space-y-3">
+          <div className="mt-5 space-y-2.5">
             <PendingProvider pending={pending}>
-              <SubmitButton className="btn btn-primary btn-lg w-full whitespace-normal">Envoyer ma demande de réservation</SubmitButton>
+              <button type="submit" name="intent" value="pay" disabled={pending} className="btn btn-primary btn-lg w-full whitespace-normal">
+                {pending ? 'Un instant…' : `Réserver et payer ${euro(payNow)}`}
+              </button>
+              <SubmitButton className="btn btn-outline w-full whitespace-normal">Envoyer ma demande, payer plus tard</SubmitButton>
             </PendingProvider>
             <FormMessage state={state} />
           </div>
-          <p className="mt-3 text-xs leading-relaxed text-muted">Aucun paiement à cette étape. L’agence valide votre demande, puis vous payez depuis votre lien de suivi.</p>
+          <p className="mt-3 text-xs leading-relaxed text-muted">
+            {advancePercent !== null ? `Acompte de ${advancePercent} % à la réservation, le solde ensuite. ` : ''}
+            Le paiement se fait sur une page sécurisée : votre carte n’est jamais communiquée à l’agence. L’agence valide ensuite votre demande ; si elle ne peut pas l’accepter, vous êtes remboursé.
+          </p>
         </div>
       </aside>
     </form>
