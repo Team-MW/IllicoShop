@@ -47,7 +47,7 @@
     @apply inline-flex min-h-10 items-center sm:min-h-0;
   }
   .btn {
-    @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold whitespace-nowrap transition disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg px-5 py-2.5 text-sm font-bold whitespace-nowrap transition disabled:cursor-not-allowed disabled:opacity-50;
   }
   .btn-primary {
     @apply bg-lime text-ink hover:bg-lime-deep;
@@ -166,4 +166,14 @@
   .prose-page td {
     @apply border-b border-line px-3 py-2.5 align-top;
   }
+}
+
+/* Champ de date : notre icône remplace celle du navigateur, et toute la case ouvre le calendrier. */
+.date-clean::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  opacity: 0;
 }

@@ -22,7 +22,7 @@ export default function Page() {
         <HeroActions />
       </ContentHero>
 
-      <VehicleGrid categories={['caisse_hayon']} title="Nos camions avec hayon" />
+      <VehicleGrid categories={['caisse_hayon']} title="Nos camions avec hayon" emptyText="Le camion caisse avec hayon se réserve pour l’instant directement auprès de l’agence : contactez-la pour connaître sa disponibilité et son tarif sur vos dates." />
 
       <Prose>
         <h2>À quoi sert le hayon élévateur ?</h2>

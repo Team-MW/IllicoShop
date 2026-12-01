@@ -1,3 +1,4 @@
+import Image from 'next/image';
 import Link from 'next/link';
 import { JsonLd } from '@/components/Seo';
 import { GUIDE_PAGES, RENTAL_PAGES } from '@/content/links';
@@ -16,11 +17,11 @@ const STEPS: { icon: IconName; title: string; text: string }[] = [
   { icon: 'truck', title: 'Prenez la route', text: 'Présentez votre permis et une pièce d’identité à l’agence de Toulouse, récupérez les clés, c’est parti.' },
 ];
 
-const PROMISES: { icon: IconName; title: string; text: string }[] = [
-  { icon: 'euro', title: 'Le prix total, tout de suite', text: 'Le montant affiché correspond à vos dates et à vos options. La caution est toujours indiquée à part.' },
-  { icon: 'lock', title: 'Votre carte reste chez la banque', text: 'Le paiement se fait sur une page sécurisée de notre prestataire. Nous ne voyons ni ne conservons votre numéro de carte.' },
-  { icon: 'shield', title: 'Une caution non débitée', text: 'La caution est une simple empreinte bancaire : la somme est bloquée puis libérée au retour, sans prélèvement.' },
-  { icon: 'clock', title: 'Un suivi clair', text: 'Statut de la réservation, paiements, caution : tout est visible à tout moment depuis votre lien de suivi.' },
+const PROMISES: { icon: IconName; kicker: string; title: string }[] = [
+  { icon: 'euro', kicker: 'Prix clair', title: 'Le prix total affiché avant de réserver' },
+  { icon: 'lock', kicker: 'Paiement sécurisé', title: 'Votre carte n’est jamais conservée' },
+  { icon: 'shield', kicker: 'Caution', title: 'Une simple empreinte, non débitée' },
+  { icon: 'clock', kicker: 'Suivi', title: 'Votre dossier visible à tout moment' },
 ];
 
 export const metadata = pageMeta({
@@ -63,22 +64,44 @@ export default async function HomePage() {
       <JsonLd data={jsonLd} />
 
       <section className="on-dark relative overflow-hidden bg-ink text-white">
-        <div className="pointer-events-none absolute -top-40 -right-40 size-[36rem] rounded-full bg-lime/10 blur-3xl" aria-hidden="true" />
-        <div className="container-page relative pt-10 pb-28 sm:pt-20 sm:pb-36">
-          <h1 className="max-w-3xl text-[2.35rem] leading-[1.05] font-extrabold sm:text-6xl">
-            Location d’utilitaires à Toulouse, <span className="text-lime">illico.</span>
+        {/* Visuel du véhicule à droite, fondu dans le fond sombre (ordinateur uniquement). */}
+        <div className="absolute inset-y-0 right-0 hidden w-[58%] lg:block" aria-hidden="true">
+          <Image src="/vehicles/renault-master-1.jpg" alt="" fill sizes="58vw" preload className="object-cover object-[60%_55%]" />
+          <div className="absolute inset-0 bg-gradient-to-r from-ink via-ink/75 to-ink/10" />
+          <div className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-ink to-transparent" />
+        </div>
+        <div className="container-page relative pt-9 pb-40 sm:pt-16 sm:pb-44 lg:pt-20">
+          <h1 className="max-w-3xl text-[2.5rem] leading-[0.98] font-extrabold tracking-tight uppercase sm:text-6xl lg:text-7xl">
+            Louez votre <span className="text-lime">utilitaire</span> à Toulouse, <span className="text-lime">illico</span>
           </h1>
-          <p className="mt-4 max-w-xl text-base leading-relaxed text-white/70 sm:mt-5 sm:text-lg">
-            Fourgons, camions avec hayon et camions porteurs à louer aux portes de Toulouse. Choisissez vos dates, voyez le prix total, réservez en quelques minutes.
+          <p className="mt-5 max-w-xl text-base leading-relaxed text-white/75 sm:text-lg">
+            Fourgons, camion avec hayon et camions porteurs. Choisissez vos dates, voyez le prix total, réservez en quelques minutes.
           </p>
         </div>
       </section>
 
-      <section className="container-page relative z-10 -mt-20" aria-label="Rechercher un véhicule">
-        <div className="card p-4 sm:p-5">
-          <SearchBar tabs trailers={db.vehicles.some((v) => v.status === 'publie' && v.category === 'remorque')} debut={def.debut} fin={def.fin} minDate={todayParis(now)} agencyLabel={agencyLabel(db)} />
-          {!a.hours && <p className="mt-3 text-xs text-muted">Horaires de retrait et de retour à confirmer avec l’agence.</p>}
-        </div>
+      <section className="container-page relative z-10 -mt-32 sm:-mt-36" aria-label="Rechercher un véhicule">
+        <SearchBar tabs trailers={db.vehicles.some((v) => v.status === 'publie' && v.category === 'remorque')} debut={def.debut} fin={def.fin} minDate={todayParis(now)} agencyLabel={agencyLabel(db)} />
+        {!a.hours && <p className="mt-4 text-xs text-muted">Horaires de retrait et de retour à confirmer avec l’agence.</p>}
+      </section>
+
+      <section className="container-page mt-12 sm:mt-16" aria-labelledby="atouts-titre">
+        <h2 id="atouts-titre" className="max-w-3xl text-3xl leading-tight font-extrabold sm:text-4xl">
+          La location d’utilitaires, simple et sans mauvaise surprise.
+        </h2>
+        <ul className="mt-8 grid gap-x-10 gap-y-7 sm:grid-cols-2 lg:grid-cols-4">
+          {PROMISES.map((p) => (
+            <li key={p.title} className="flex items-start gap-4">
+              <span className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-ink text-lime">
+                <Icon name={p.icon} className="size-5" />
+              </span>
+              <div>
+                <p className="text-sm font-semibold text-muted">{p.kicker}</p>
+                <p className="mt-0.5 leading-snug font-bold">{p.title}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
       </section>
 
       <section className="container-page mt-14 sm:mt-20">
@@ -117,22 +140,6 @@ export default async function HomePage() {
             </li>
           ))}
         </ol>
-      </section>
-
-      <section className="on-dark mt-16 bg-ink py-14 text-white sm:mt-24 sm:py-20">
-        <div className="container-page">
-          <p className="text-xs font-bold tracking-[0.18em] text-lime uppercase">Nos engagements</p>
-          <h2 className="mt-2 max-w-2xl text-3xl font-extrabold sm:text-4xl">Une location sans mauvaise surprise</h2>
-          <div className="mt-10 grid gap-x-10 gap-y-8 sm:mt-12 sm:grid-cols-2 sm:gap-y-10 lg:grid-cols-4">
-            {PROMISES.map((p) => (
-              <div key={p.title}>
-                <Icon name={p.icon} className="size-7 text-lime" />
-                <h3 className="mt-4 font-sans text-base font-bold">{p.title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-white/60">{p.text}</p>
-              </div>
-            ))}
-          </div>
-        </div>
       </section>
 
       <section className="container-page mt-16 sm:mt-24" aria-labelledby="locations-titre">

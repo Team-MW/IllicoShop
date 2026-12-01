@@ -38,6 +38,11 @@ async function book(vehicleId = 'U01', key: string | null = null) {
   });
 }
 
+test('préparation : l’agence publie le camion avec hayon (en brouillon par défaut)', async () => {
+  await assert.rejects(async () => book('U02'), /pas réservable/); // brouillon : invisible et non réservable
+  await svc.setVehiclePublished('U02', true, ACTOR);
+});
+
 const simId = (url: string) => url.split('/').pop()!;
 const fresh = async (id: string) => (await (await getStore().read())).reservations.find((r) => r.id === id)!;
 

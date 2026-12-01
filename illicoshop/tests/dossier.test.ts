@@ -84,6 +84,7 @@ test('garde-fous : pas plus de 3 demandes en attente par adresse e-mail', async 
   const first = (await getStore().read()).reservations.find((r) => r.customer.email === 'spam@example.org')!;
   await svc.setReservationStatus(first.id, 'refusee', 'agent@test');
   await assert.doesNotReject(ask(5, 'spam@example.org'));
+  await svc.setVehiclePublished('U02', true, 'resp@test');
   // L'agence, elle, n'est jamais limitée.
   await assert.doesNotReject(svc.createReservation({ vehicleId: 'U02', startUtc, endUtc: startUtc + DAY, optionIds: [], customer: { name: 'Comptoir', email: 'spam@example.org', phone: '06 00 00 00 00', licenseNumber: '' }, idempotencyKey: null, source: 'agence', actor: 'agent@test' }));
 });

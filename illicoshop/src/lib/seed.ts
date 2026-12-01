@@ -93,7 +93,8 @@ export function seedVehicles(now: number): Vehicle[] {
       id: 'U02',
       name: 'Fiat Ducato caisse + hayon',
       category: 'caisse_hayon',
-      status: 'publie',
+      // En brouillon tant qu'il n'a pas de photo : l'agence le publie depuis son espace une fois la photo ajoutée.
+      status: 'brouillon',
       confirmed: true,
       note: 'Modèle exact à confirmer par l’agence.',
       description: 'Camion caisse avec hayon élévateur, pour les charges lourdes et volumineuses.',

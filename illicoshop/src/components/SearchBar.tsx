@@ -15,9 +15,18 @@ function nextDay(date: string): string {
 
 type Tab = 'utilitaires' | 'remorques' | 'chauffeur';
 
+const TABS = [
+  ['utilitaires', 'Utilitaires', 'truck'],
+  ['remorques', 'Remorques', 'box'],
+  ['chauffeur', 'Avec chauffeur', 'users'],
+] as const;
+
 /**
  * Recherche par dates. Formulaire GET classique : les dates voyagent dans l'URL
  * (« debut » et « fin », heure de Paris), donc une recherche se partage et se recharge.
+ *
+ * Avec `tabs`, le composant dessine lui-même sa carte, surmontée d'onglets attachés.
+ * Sans `tabs`, il s'insère dans la carte de la page qui l'utilise.
  */
 export function SearchBar({
   debut,
@@ -50,111 +59,116 @@ export function SearchBar({
   const [et, setEt] = useState(fin.slice(11, 16));
   const slots = (current: string) => (SLOTS.includes(current) ? SLOTS : [...SLOTS, current].sort());
 
-  const field = 'min-h-8 bg-transparent text-base font-semibold text-ink focus:outline-none lg:text-sm';
-  const cell = 'rounded-xl border border-line bg-white px-3.5 py-2.5 focus-within:border-ink';
+  // 16 px sur téléphone et tablette : en dessous, iOS zoome sur le champ à chaque saisie.
+  const field = 'block min-h-7 w-full min-w-0 bg-transparent text-base font-semibold text-ink focus:outline-none lg:text-[15px]';
+  const cell = 'flex min-w-0 items-center gap-2.5 rounded-lg border border-line bg-white px-3 py-2 transition focus-within:border-ink hover:border-ink/40';
+  const caption = 'block text-[11px] leading-tight font-medium text-muted';
+
+  // Une ligne sur ordinateur (lieu, date, heure, date, heure, bouton) ; date + heure côte à côte sur téléphone.
+  const layout = stacked
+    ? 'grid-cols-[1.45fr_1fr]'
+    : agencyLabel
+      ? 'grid-cols-[1.45fr_1fr] lg:grid-cols-[1.9fr_1.1fr_0.8fr_1.1fr_0.8fr_auto]'
+      : 'grid-cols-[1.45fr_1fr] lg:grid-cols-[1.15fr_0.85fr_1.15fr_0.85fr_auto]';
+
+  const form = (
+    <form method="get" action={tab === 'remorques' ? '/remorques' : action} className={`grid gap-2 ${layout}`}>
+      {Object.entries(hidden).map(([k, v]) => (
+        <input key={k} type="hidden" name={k} value={v} />
+      ))}
+      <input type="hidden" name="debut" value={`${sd}T${st}`} />
+      <input type="hidden" name="fin" value={`${ed}T${et}`} />
+      {agencyLabel && (
+        <div className={`${cell} col-span-2 lg:col-span-1`}>
+          <Icon name="pin" className="size-5 text-ink/70" />
+          <span className="min-w-0 flex-1">
+            <span className={caption}>Lieu de retrait</span>
+            <span className="block truncate text-base font-semibold lg:text-[15px]">{agencyLabel}</span>
+          </span>
+        </div>
+      )}
+      {(
+        [
+          ['départ', sd, st, 'sd'],
+          ['retour', ed, et, 'ed'],
+        ] as const
+      ).map(([word, date, time, key]) => (
+        <div key={key} className="contents">
+          <label className={`${cell} relative`}>
+            <Icon name="calendar" className="hidden size-5 text-ink/70 min-[360px]:block" />
+            <span className="min-w-0 flex-1">
+              <span className={caption}>Date de {word}</span>
+              <input
+                type="date"
+                required
+                aria-label={`Date de ${word}`}
+                value={date}
+                min={key === 'sd' ? minDate : sd}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  if (key === 'sd') {
+                    setSd(v);
+                    if (v && ed <= v) setEd(nextDay(v));
+                  } else setEd(v);
+                }}
+                className={`${field} date-clean`}
+              />
+            </span>
+          </label>
+          <label className={cell}>
+            <Icon name="clock" className="hidden size-5 text-ink/70 min-[360px]:block" />
+            <span className="min-w-0 flex-1">
+              <span className={caption}>Heure</span>
+              <select aria-label={`Heure de ${word}`} value={time} onChange={(e) => (key === 'sd' ? setSt(e.target.value) : setEt(e.target.value))} className={`${field} cursor-pointer`}>
+                {slots(time).map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+            </span>
+          </label>
+        </div>
+      ))}
+      <button type="submit" className={`col-span-2 ${stacked ? 'btn btn-outline' : 'btn btn-primary btn-lg lg:col-span-1 lg:px-6'}`}>
+        {submitLabel}
+      </button>
+    </form>
+  );
+
+  if (!tabs) return <div className="text-ink">{form}</div>;
 
   return (
     <div className="text-ink">
-      {tabs && (
-        <div className={`mb-3 grid gap-1 sm:flex sm:gap-1.5 ${trailers ? 'grid-cols-3' : 'grid-cols-2'}`} role="tablist" aria-label="Type de location">
-          {(
-            [
-              ['utilitaires', 'Utilitaires', 'truck'],
-              ['remorques', 'Remorques', 'box'],
-              ['chauffeur', 'Chauffeur', 'users'],
-            ] as const
-          )
-            .filter(([id]) => id !== 'remorques' || trailers)
-            .map(([id, label, icon]) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={tab === id}
-              onClick={() => setTab(id)}
-              className={`flex min-h-10 cursor-pointer items-center justify-center gap-1.5 rounded-full px-2 py-2 text-[13px] font-semibold whitespace-nowrap transition sm:gap-2 sm:px-4 sm:text-sm ${tab === id ? 'bg-ink text-white' : 'text-ink/70 hover:bg-ink/5'}`}
-            >
-              <Icon name={icon} className="hidden size-4 min-[360px]:block" />
-              {id === 'chauffeur' ? (
-                <>
-                  <span className="hidden sm:inline">Avec chauffeur</span>
-                  <span className="sm:hidden">{label}</span>
-                </>
-              ) : (
-                label
-              )}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {tab === 'chauffeur' ? (
-        <div className="flex flex-col items-start gap-4 rounded-xl bg-paper p-5 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-sm leading-relaxed text-ink/80">
-            Vous ne souhaitez pas conduire ? Décrivez votre trajet : l’agence vous répond avec une proposition. Aucun prix n’est calculé automatiquement.
-          </p>
-          <Link href="/avec-chauffeur" className="btn btn-dark">
-            Faire une demande <Icon name="arrow" className="size-4" />
-          </Link>
-        </div>
-      ) : (
-        <form method="get" action={tab === 'remorques' ? '/remorques' : action} className={`grid gap-2.5 ${stacked ? '' : agencyLabel ? 'lg:grid-cols-[1.2fr_1fr_1fr_auto]' : 'lg:grid-cols-[1fr_1fr_auto]'}`}>
-          {Object.entries(hidden).map(([k, v]) => (
-            <input key={k} type="hidden" name={k} value={v} />
-          ))}
-          <input type="hidden" name="debut" value={`${sd}T${st}`} />
-          <input type="hidden" name="fin" value={`${ed}T${et}`} />
-          {agencyLabel && (
-            <div className={cell}>
-              <span className="label !mb-0.5">Agence de retrait</span>
-              <span className="flex items-center gap-2 text-sm font-semibold">
-                <Icon name="pin" className="size-4 text-muted" />
-                {agencyLabel}
-              </span>
-            </div>
-          )}
-          {(
-            [
-              ['Départ', sd, st, 'sd'],
-              ['Retour', ed, et, 'ed'],
-            ] as const
-          ).map(([label, date, time, key]) => (
-            <fieldset key={key} className={cell}>
-              <legend className="sr-only">{label}</legend>
-              <span className="label !mb-0.5" aria-hidden="true">
-                {label}
-              </span>
-              <div className="flex flex-wrap items-center gap-x-2 min-[360px]:flex-nowrap">
-                <input
-                  type="date"
-                  required
-                  aria-label={`Date de ${label.toLowerCase()}`}
-                  value={date}
-                  min={key === 'sd' ? minDate : sd}
-                  onChange={(e) => {
-                    const v = e.target.value;
-                    if (key === 'sd') {
-                      setSd(v);
-                      if (v && ed <= v) setEd(nextDay(v));
-                    } else setEd(v);
-                  }}
-                  className={`${field} min-w-36 flex-1 basis-36 min-[360px]:min-w-0`}
-                />
-                <select aria-label={`Heure de ${label.toLowerCase()}`} value={time} onChange={(e) => (key === 'sd' ? setSt(e.target.value) : setEt(e.target.value))} className={`${field} flex-1 cursor-pointer min-[360px]:flex-none`}>
-                  {slots(time).map((s) => (
-                    <option key={s} value={s}>
-                      {s.replace(':', ' h ')}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </fieldset>
-          ))}
-          <button type="submit" className={stacked ? 'btn btn-outline' : 'btn btn-primary btn-lg'}>
-            {submitLabel}
+      <div className="flex" role="tablist" aria-label="Type de location">
+        {TABS.filter(([id]) => id !== 'remorques' || trailers).map(([id, label, icon]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            onClick={() => setTab(id)}
+            className={`flex min-h-12 cursor-pointer items-center gap-2 rounded-t-xl px-4 text-sm font-bold whitespace-nowrap transition sm:px-6 sm:text-base ${
+              tab === id ? 'bg-white text-ink' : 'bg-ink-soft text-white/80 hover:text-white'
+            }`}
+          >
+            <Icon name={icon} className="hidden size-5 min-[360px]:block" />
+            {label}
           </button>
-        </form>
-      )}
+        ))}
+      </div>
+      <div className="rounded-2xl rounded-tl-none bg-white p-2.5 shadow-[0_18px_40px_-18px_rgb(12_18_34/0.45)] ring-1 ring-ink/5 sm:p-3">
+        {tab === 'chauffeur' ? (
+          <div className="flex flex-col items-start gap-4 rounded-lg bg-paper p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+            <p className="text-sm leading-relaxed text-ink/80">Vous ne souhaitez pas conduire ? Décrivez votre trajet : l’agence vous répond avec une proposition. Aucun prix n’est calculé automatiquement.</p>
+            <Link href="/avec-chauffeur" className="btn btn-dark shrink-0">
+              Faire une demande <Icon name="arrow" className="size-4" />
+            </Link>
+          </div>
+        ) : (
+          form
+        )}
+      </div>
     </div>
   );
 }

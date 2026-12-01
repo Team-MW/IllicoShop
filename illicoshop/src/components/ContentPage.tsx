@@ -37,13 +37,25 @@ export function HeroActions() {
 }
 
 /** Véhicules publiés d'une ou plusieurs catégories, avec leur prix pour une journée type. */
-export async function VehicleGrid({ categories, title }: { categories: VehicleCategory[]; title: string }) {
+export async function VehicleGrid({ categories, title, emptyText }: { categories: VehicleCategory[]; title: string; /** Affiché quand aucun véhicule de la catégorie n'est en ligne. */ emptyText?: string }) {
   const db = await getStore().read();
   const now = Date.now();
   const period = readPeriod({}, now);
   const q = periodQuery(defaultPeriod(now));
   const vehicles = db.vehicles.filter((v) => v.status === 'publie' && categories.includes(v.category)).sort((a, b) => Number(b.pricePerDayCents !== null) - Number(a.pricePerDayCents !== null));
-  if (!vehicles.length) return null;
+  if (!vehicles.length) {
+    if (!emptyText) return null;
+    return (
+      <section className="container-page mt-10 sm:mt-14">
+        <div className="card flex flex-col items-start gap-4 p-6 sm:flex-row sm:items-center sm:justify-between">
+          <p className="max-w-2xl text-sm leading-relaxed text-ink/80">{emptyText}</p>
+          <Link href="/agence" className="btn btn-dark shrink-0">
+            Contacter l’agence <Icon name="arrow" className="size-4" />
+          </Link>
+        </div>
+      </section>
+    );
+  }
   return (
     <section className="container-page mt-10 sm:mt-14" aria-labelledby="vehicules-titre">
       <h2 id="vehicules-titre" className="text-2xl font-extrabold sm:text-3xl">

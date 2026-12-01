@@ -6,7 +6,7 @@ import { hashPassword } from './password';
 import { defaultSettings, seedOptions, seedVehicles } from './seed';
 import type { Db } from './types';
 
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 
 export const newId = (prefix: string) => `${prefix}_${randomBytes(8).toString('hex')}`;
 
@@ -55,12 +55,23 @@ function addRealFleet(db: Db, fresh: Db): void {
   db.vehicles.sort((a, b) => rank(a.id) - rank(b.id));
 }
 
+/**
+ * Version 3 : le camion caisse + hayon d'origine, resté sans photo, est retiré du site (repassé en brouillon).
+ * Il n'est pas supprimé, et n'est pas touché si une photo a été ajoutée ou si une location est en cours dessus.
+ */
+function unpublishPhotolessBoxTruck(db: Db): void {
+  const v = db.vehicles.find((x) => x.id === 'U02' && x.name === 'Fiat Ducato caisse + hayon');
+  const busy = db.reservations.some((r) => r.vehicleId === 'U02' && ['attente_validation', 'confirmee', 'en_cours'].includes(r.status));
+  if (v && v.status === 'publie' && v.photos.length === 0 && !busy) v.status = 'brouillon';
+}
+
 /** Migrations : complète une base plus ancienne sans rien écraser. */
 function migrate(db: Db): Db {
   const fresh = emptyDb(Date.now());
   const merged = { ...fresh, ...db } as Db;
   merged.settings = { ...fresh.settings, ...db.settings, agency: { ...fresh.settings.agency, ...db.settings?.agency } };
   if ((db.version ?? 1) < 2) addRealFleet(merged, fresh);
+  if ((db.version ?? 1) < 3) unpublishPhotolessBoxTruck(merged);
   merged.version = DB_VERSION;
   return merged;
 }
