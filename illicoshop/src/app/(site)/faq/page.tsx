@@ -3,12 +3,13 @@ import { pageMeta } from '@/lib/seo';
 import Link from 'next/link';
 
 export const metadata: Metadata = pageMeta({
-  title: 'Questions fréquentes sur la location d’utilitaire',
-  description: 'Réservation, prix, paiement, caution, documents, annulation : les réponses aux questions les plus courantes sur la location d’un utilitaire chez IllicoShop.',
+  title: 'FAQ : location d’utilitaire à Toulouse',
+  description: 'Prix, paiement, caution, permis, documents : toutes les réponses sur la location d’un utilitaire à Toulouse chez IllicoShop, avant de réserver en ligne.',
   path: '/faq',
 });
 
 const FAQ: [string, string][] = [
+  ['Où louer un utilitaire à Toulouse ?', 'Chez IllicoShop : l’agence se trouve dans l’ouest de l’agglomération toulousaine. Vous choisissez vos dates en ligne, vous voyez les véhicules disponibles et leur prix total, puis vous récupérez votre utilitaire à l’agence.'],
   ['Comment réserver un utilitaire ?', 'Choisissez vos dates, sélectionnez un véhicule disponible, puis indiquez vos coordonnées. Votre demande est transmise à l’agence, qui la valide. Vous recevez un lien de suivi personnel dès l’envoi.'],
   ['Comment le prix est-il calculé ?', 'Le prix par jour est multiplié par le nombre de jours : chaque tranche de 24 heures commencée compte pour un jour. Les options choisies s’ajoutent. Le total affiché avant de réserver est celui que vous payez.'],
   ['Le prix peut-il changer après ma réservation ?', 'Non. Le prix est figé au moment où vous réservez : une modification ultérieure des tarifs ne s’applique pas à votre réservation.'],
@@ -35,7 +36,7 @@ export default function FaqPage() {
     <div className="container-page max-w-3xl pt-8 sm:pt-12">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }} />
       <p className="eyebrow">Aide</p>
-      <h1 className="mt-2 text-3xl font-extrabold sm:text-4xl">Questions fréquentes</h1>
+      <h1 className="mt-2 text-3xl font-extrabold sm:text-4xl">Questions fréquentes sur la location d’utilitaire à Toulouse</h1>
       <div className="mt-8 space-y-3">
         {FAQ.map(([q, a]) => (
           <details key={q} className="card group overflow-hidden">

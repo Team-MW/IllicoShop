@@ -52,16 +52,16 @@ export default function Page() {
       <h3>Le fourgon</h3>
       <p>
         Carrosserie fermée d’un seul tenant, porte latérale coulissante et portes arrière : c’est le véhicule à tout faire. Selon sa longueur et sa hauteur, un fourgon offre d’environ 8 à 17 m³. Voir la{' '}
-        <Link href="/location-fourgon">location de fourgon</Link>.
+        <Link href="/location-fourgon-toulouse">location de fourgon</Link>.
       </p>
       <h3>Le camion caisse avec hayon</h3>
       <p>
         Une caisse rectangulaire, plus haute et plus large, posée sur un châssis, avec une plateforme élévatrice à l’arrière. C’est le véhicule du déménagement : volume généreux, parois droites, et aucun effort pour charger les objets lourds.
-        Voir la <Link href="/location-camion-hayon">location de camion avec hayon</Link>.
+        Voir la <Link href="/location-camion-hayon-toulouse">location de camion avec hayon</Link>.
       </p>
       <h3>Le camion porteur</h3>
       <p>
-        Au-delà de 3,5 tonnes, on entre dans la catégorie des poids lourds : très grande capacité, mais permis C1 ou C obligatoire. Voir la <Link href="/location-camion">location de camion poids lourd</Link>.
+        Au-delà de 3,5 tonnes, on entre dans la catégorie des poids lourds : très grande capacité, mais permis C1 ou C obligatoire. Voir la <Link href="/location-camion-toulouse">location de camion poids lourd</Link>.
       </p>
 
       <h2>Le poids compte autant que le volume</h2>

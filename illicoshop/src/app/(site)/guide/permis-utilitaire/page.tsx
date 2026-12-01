@@ -46,13 +46,13 @@ export default function Page() {
       <h2>Avec le permis B</h2>
       <p>
         Le permis B suffit pour la plupart des utilitaires de location : fourgons et camions caisse dont le PTAC ne dépasse pas 3,5 tonnes. Attention, cette limite inclut le chargement : un véhicule de 3,5 tonnes qui pèse à vide plus de
-        2 tonnes ne peut emporter qu’un peu plus d’une tonne. Voir nos <Link href="/location-fourgon">fourgons</Link> et notre <Link href="/location-camion-hayon">camion avec hayon</Link>.
+        2 tonnes ne peut emporter qu’un peu plus d’une tonne. Voir nos <Link href="/location-fourgon-toulouse">fourgons</Link> et notre <Link href="/location-camion-hayon-toulouse">camion avec hayon</Link>.
       </p>
 
       <h2>Au-delà de 3,5 tonnes</h2>
       <p>
         Dès que le PTAC dépasse 3,5 tonnes, le permis B ne suffit plus. Le permis C1 couvre les véhicules jusqu’à 7,5 tonnes, le permis C tous les poids lourds porteurs. Ces permis sont soumis à un contrôle médical périodique. Les conducteurs
-        qui transportent des marchandises à titre professionnel sont en outre soumis à des obligations de formation spécifiques. Voir nos <Link href="/location-camion">camions porteurs</Link>.
+        qui transportent des marchandises à titre professionnel sont en outre soumis à des obligations de formation spécifiques. Voir nos <Link href="/location-camion-toulouse">camions porteurs</Link>.
       </p>
 
       <h2>Et pour tracter une remorque ?</h2>

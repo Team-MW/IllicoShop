@@ -9,7 +9,7 @@ import { todayParis } from '@/lib/period';
 
 export const metadata: Metadata = pageMeta({
   title: 'Utilitaire avec chauffeur à Toulouse',
-  description: 'Vous ne souhaitez pas conduire ? Demandez un utilitaire avec chauffeur au départ de Toulouse : décrivez votre trajet, l’agence vous répond avec une proposition.',
+  description: 'Utilitaire avec chauffeur à Toulouse : décrivez votre trajet et ce qu’il faut transporter, l’agence vous répond avec une proposition chiffrée, sans engagement.',
   path: '/avec-chauffeur',
 });
 

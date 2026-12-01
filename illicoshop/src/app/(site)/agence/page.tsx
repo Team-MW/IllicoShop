@@ -10,7 +10,7 @@ import { getStore } from '@/lib/db';
 
 export const metadata: Metadata = pageMeta({
   title: 'Agence de location d’utilitaires à Toulouse',
-  description: 'Adresse, contact et informations pratiques de l’agence IllicoShop de Toulouse : 3 rue Émile Baudot, 31770 Colomiers, dans l’ouest de l’agglomération.',
+  description: 'Agence IllicoShop, location d’utilitaires à Toulouse ouest : adresse, accès, contact et documents à prévoir le jour du départ. Retrait et retour sur place.',
   path: '/agence',
 });
 
@@ -102,13 +102,13 @@ export default async function AgencyPage() {
           <h2>Ce que vous pouvez louer</h2>
           <ul>
             <li>
-              des <Link href="/location-fourgon">fourgons</Link> qui se conduisent avec le permis B ;
+              des <Link href="/location-fourgon-toulouse">fourgons</Link> qui se conduisent avec le permis B ;
             </li>
             <li>
-              un <Link href="/location-camion-hayon">camion caisse avec hayon élévateur</Link> ;
+              un <Link href="/location-camion-hayon-toulouse">camion caisse avec hayon élévateur</Link> ;
             </li>
             <li>
-              des <Link href="/location-camion">camions porteurs</Link>, avec un permis poids lourd ;
+              des <Link href="/location-camion-toulouse">camions porteurs</Link>, avec un permis poids lourd ;
             </li>
             <li>
               un <Link href="/avec-chauffeur">utilitaire avec chauffeur</Link>, sur demande.

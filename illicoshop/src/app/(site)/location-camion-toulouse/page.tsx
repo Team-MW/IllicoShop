@@ -2,11 +2,11 @@ import Link from 'next/link';
 import { BookingCta, ContentHero, HeroActions, PageFaq, Prose, RelatedLinks, VehicleGrid } from '@/components/ContentPage';
 import { pageMeta } from '@/lib/seo';
 
-const PATH = '/location-camion';
+const PATH = '/location-camion-toulouse';
 
 export const metadata = pageMeta({
-  title: 'Location de camion poids lourd à Toulouse',
-  description: 'Location de camions porteurs à Toulouse : Renault Midlum et Renault Premium pour les gros volumes et les charges importantes. Permis C1 ou C.',
+  title: 'Location camion poids lourd à Toulouse',
+  description: 'Location de camion poids lourd à Toulouse : porteurs Renault Midlum et Premium pour gros volumes et charges lourdes. Permis C1 ou C. Devis sur demande.',
   path: PATH,
   image: '/vehicles/renault-premium-1.jpg',
 });
@@ -53,7 +53,7 @@ export default function Page() {
           <Link href="/agence">contactez l’agence</Link> pour obtenir un devis.
         </p>
         <p>
-          Vous n’avez pas le permis poids lourd ? Regardez du côté du <Link href="/location-camion-hayon">camion avec hayon</Link>, qui se conduit avec le permis B, ou de notre formule{' '}
+          Vous n’avez pas le permis poids lourd ? Regardez du côté du <Link href="/location-camion-hayon-toulouse">camion avec hayon</Link>, qui se conduit avec le permis B, ou de notre formule{' '}
           <Link href="/avec-chauffeur">avec chauffeur</Link>.
         </p>
       </Prose>

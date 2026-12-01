@@ -1,10 +1,10 @@
 // Pages de contenu du site : une seule liste, utilisée par le menu, le pied de page et le plan du site.
 
 export const RENTAL_PAGES = [
-  { href: '/location-fourgon', label: 'Location de fourgon', short: 'Fourgons' },
-  { href: '/location-camion-hayon', label: 'Location de camion avec hayon', short: 'Camion avec hayon' },
-  { href: '/location-camion', label: 'Location de camion poids lourd', short: 'Camions poids lourds' },
-  { href: '/location-utilitaire-demenagement', label: 'Utilitaire pour un déménagement', short: 'Déménagement' },
+  { href: '/location-fourgon-toulouse', label: 'Location de fourgon', short: 'Fourgons' },
+  { href: '/location-camion-hayon-toulouse', label: 'Location de camion avec hayon', short: 'Camion avec hayon' },
+  { href: '/location-camion-toulouse', label: 'Location de camion poids lourd', short: 'Camions poids lourds' },
+  { href: '/location-utilitaire-demenagement-toulouse', label: 'Utilitaire pour un déménagement', short: 'Déménagement' },
   { href: '/location-utilitaire-toulouse', label: 'Location d’utilitaire à Toulouse', short: 'Utilitaire à Toulouse' },
 ] as const;
 

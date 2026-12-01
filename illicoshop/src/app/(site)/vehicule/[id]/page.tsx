@@ -21,9 +21,9 @@ type Props = { params: Promise<{ id: string }>; searchParams: Promise<Record<str
 const findPublished = async (id: string) => (await getStore().read()).vehicles.find((v) => v.id === id && v.status === 'publie');
 
 const CATEGORY_PAGE: Record<VehicleCategory, { href: string; label: string }> = {
-  fourgon: { href: '/location-fourgon', label: 'Location de fourgon' },
-  caisse_hayon: { href: '/location-camion-hayon', label: 'Camion avec hayon' },
-  camion: { href: '/location-camion', label: 'Camions poids lourds' },
+  fourgon: { href: '/location-fourgon-toulouse', label: 'Location de fourgon' },
+  caisse_hayon: { href: '/location-camion-hayon-toulouse', label: 'Camion avec hayon' },
+  camion: { href: '/location-camion-toulouse', label: 'Camions poids lourds' },
   remorque: { href: '/remorques', label: 'Remorques' },
 };
 
@@ -50,7 +50,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const price = v.pricePerDayCents !== null ? ` dès ${euro(v.pricePerDayCents)} par jour` : '';
   return pageMeta({
     title: `Location ${v.name} à Toulouse`,
-    description: `Louez un ${v.name} à Toulouse${price}. ${v.description ?? ''}`.trim().slice(0, 158),
+    description: `Location ${v.name} à Toulouse${price} : ${(v.description ?? 'utilitaire à louer à la journée, réservation en ligne.').replace(/\.$/, '')}. Prix total affiché avant de réserver.`.slice(0, 158),
     path: `/vehicule/${v.id}`,
     image: v.photos[0]?.url,
   });

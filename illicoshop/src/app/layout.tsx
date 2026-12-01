@@ -12,8 +12,8 @@ export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
   metadataBase: new URL(getConfig().publicUrl),
   title: { default: 'Location d’utilitaires à Toulouse | IllicoShop', template: '%s | IllicoShop' },
-  description: 'Location de fourgons, de camions avec hayon et de camions porteurs à Toulouse. Réservation en ligne, prix total affiché avant de réserver.',
-  keywords: ['location utilitaire Toulouse', 'location fourgon Toulouse', 'location camion hayon', 'location utilitaire déménagement', 'location camion Toulouse'],
+  description: 'Location d’utilitaire à Toulouse : fourgons et camions à louer à la journée, prix total affiché avant de réserver. Réservation en ligne en quelques minutes.',
+  keywords: ['location utilitaire Toulouse', 'location fourgon Toulouse', 'location camion Toulouse', 'location camion hayon Toulouse', 'location utilitaire déménagement Toulouse', 'location camionnette Toulouse', 'louer utilitaire Toulouse'],
   category: 'Location de véhicules utilitaires',
   formatDetection: { telephone: true, address: true },
   applicationName: 'IllicoShop',

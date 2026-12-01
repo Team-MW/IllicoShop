@@ -2,11 +2,11 @@ import Link from 'next/link';
 import { BookingCta, ContentHero, HeroActions, PageFaq, Prose, RelatedLinks, VehicleGrid } from '@/components/ContentPage';
 import { pageMeta } from '@/lib/seo';
 
-const PATH = '/location-fourgon';
+const PATH = '/location-fourgon-toulouse';
 
 export const metadata = pageMeta({
   title: 'Location de fourgon à Toulouse',
-  description: 'Louez un fourgon utilitaire à Toulouse : Renault Master, Peugeot Boxer, Fiat Ducato, Mercedes Sprinter, Iveco. Permis B, réservation en ligne, prix total affiché.',
+  description: 'Location de fourgon à Toulouse : Renault Master, Peugeot Boxer, Fiat Ducato, Mercedes Sprinter, Iveco. Permis B suffisant, prix total affiché, réservation en ligne.',
   path: PATH,
   image: '/vehicles/renault-master-1.jpg',
 });
@@ -42,7 +42,7 @@ export default function Page() {
         <p>
           Les fourgons se distinguent par leur longueur et leur hauteur. Selon la version, le volume utile d’un fourgon comme le Renault Master, le Peugeot Boxer, le Fiat Ducato ou le Mercedes Sprinter va d’environ 8 m³ à 17 m³. À titre de repère, un
           fourgon de taille intermédiaire, autour de 10 à 12 m³, permet généralement de déménager un studio ou un deux-pièces peu meublé. Pour un logement plus grand, mieux vaut prévoir un grand volume ou un{' '}
-          <Link href="/location-camion-hayon">camion avec hayon</Link>.
+          <Link href="/location-camion-hayon-toulouse">camion avec hayon</Link>.
         </p>
         <p>
           Vous hésitez ? Notre guide <Link href="/guide/quel-utilitaire-choisir">Quel utilitaire choisir ?</Link> donne des ordres de grandeur par type de logement.

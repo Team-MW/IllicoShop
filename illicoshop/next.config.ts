@@ -18,6 +18,15 @@ const nextConfig: NextConfig = {
     // Seules les photos locales et Wikimedia Commons sont autorisées.
     remotePatterns: [{ protocol: 'https', hostname: 'upload.wikimedia.org' }],
   },
+  // Anciennes adresses → nouvelles adresses (redirection permanente, le référencement acquis est conservé).
+  async redirects() {
+    return [
+      ['/location-fourgon', '/location-fourgon-toulouse'],
+      ['/location-camion-hayon', '/location-camion-hayon-toulouse'],
+      ['/location-camion', '/location-camion-toulouse'],
+      ['/location-utilitaire-demenagement', '/location-utilitaire-demenagement-toulouse'],
+    ].map(([source, destination]) => ({ source, destination, permanent: true }));
+  },
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders }];
   },

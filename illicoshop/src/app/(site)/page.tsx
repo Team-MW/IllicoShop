@@ -27,7 +27,7 @@ const PROMISES: { icon: IconName; kicker: string; title: string }[] = [
 export const metadata = pageMeta({
   title: 'Location d’utilitaires à Toulouse | IllicoShop',
   absoluteTitle: true,
-  description: 'Louez un fourgon, un camion avec hayon ou un camion porteur à Toulouse. Prix total affiché, réservation en ligne en quelques minutes.',
+  description: 'Location d’utilitaire à Toulouse : fourgons et camions à louer à la journée, prix total affiché avant de réserver. Réservez en ligne en quelques minutes.',
   path: '/',
   image: '/vehicles/renault-master-1.jpg',
 });
@@ -47,7 +47,9 @@ export default async function HomePage() {
       '@id': `${base}/#agence`,
       name: a.name,
       url: base,
-      description: 'Location de véhicules utilitaires à Toulouse : fourgons, camions avec hayon, camions porteurs.',
+      description: 'Location de véhicules utilitaires à Toulouse : fourgons, camion avec hayon et camions porteurs, à la journée.',
+      slogan: 'Location d’utilitaires à Toulouse, illico',
+      knowsAbout: ['Location de fourgon', 'Location de camion', 'Location d’utilitaire pour déménagement'],
       image: `${base}/vehicles/renault-master-1.jpg`,
       address: { '@type': 'PostalAddress', streetAddress: a.address, postalCode: a.zip, addressLocality: a.city, addressRegion: 'Occitanie', addressCountry: 'FR' },
       areaServed: ['Toulouse', 'Blagnac', 'Tournefeuille', 'Cornebarrieu', 'Pibrac', 'Plaisance-du-Touch'].map((name) => ({ '@type': 'City', name })),
@@ -150,9 +152,9 @@ export default async function HomePage() {
         <div className="mt-5 grid gap-8 lg:grid-cols-[1.3fr_1fr]">
           <div className="prose-page max-w-none">
             <p>
-              IllicoShop loue des véhicules utilitaires à Toulouse. Que vous prépariez un <Link href="/location-utilitaire-demenagement">déménagement</Link>, que vous deviez transporter un
-              meuble ou livrer du matériel, vous trouvez ici le véhicule adapté : un <Link href="/location-fourgon">fourgon</Link> qui se conduit avec le permis B, un{' '}
-              <Link href="/location-camion-hayon">camion caisse avec hayon élévateur</Link> pour les charges lourdes, ou un <Link href="/location-camion">camion porteur</Link> pour les très gros volumes.
+              IllicoShop loue des véhicules utilitaires à Toulouse. Que vous prépariez un <Link href="/location-utilitaire-demenagement-toulouse">déménagement</Link>, que vous deviez transporter un
+              meuble ou livrer du matériel, vous trouvez ici le véhicule adapté : un <Link href="/location-fourgon-toulouse">fourgon</Link> qui se conduit avec le permis B, un{' '}
+              <Link href="/location-camion-hayon-toulouse">camion caisse avec hayon élévateur</Link> pour les charges lourdes, ou un <Link href="/location-camion-toulouse">camion porteur</Link> pour les très gros volumes.
             </p>
             <p>
               La réservation se fait en ligne : vous choisissez vos dates, vous voyez immédiatement les véhicules disponibles et leur <strong>prix total</strong>, puis vous recevez un numéro de réservation et un lien de suivi personnel.
@@ -168,6 +170,34 @@ export default async function HomePage() {
               </li>
             ))}
           </ul>
+        </div>
+      </section>
+
+      <section className="container-page mt-16 sm:mt-24" aria-labelledby="toulouse-titre">
+        <div className="on-dark overflow-hidden rounded-3xl bg-ink p-6 text-white sm:p-10">
+          <p className="text-xs font-bold tracking-[0.18em] text-lime uppercase">Toulouse et son agglomération</p>
+          <h2 id="toulouse-titre" className="mt-2 max-w-3xl text-3xl font-extrabold sm:text-4xl">
+            Votre location d’utilitaire à Toulouse
+          </h2>
+          <p className="mt-4 max-w-3xl leading-relaxed text-white/75">
+            Notre agence est installée dans l’ouest de l’agglomération toulousaine. Elle est pratique depuis les quartiers de Saint-Martin-du-Touch, Lardenne, Purpan ou Saint-Cyprien, comme depuis les communes voisines. Vous y récupérez votre
+            fourgon ou votre camion, et vous roulez où vous voulez : dans Toulouse, en Haute-Garonne ou à l’autre bout de la France.
+          </p>
+          <ul className="mt-6 flex flex-wrap gap-2">
+            {['Toulouse', 'Blagnac', 'Tournefeuille', 'Cornebarrieu', 'Pibrac', 'Plaisance-du-Touch'].map((c) => (
+              <li key={c} className="rounded-lg border border-white/15 px-3.5 py-2 text-sm font-semibold">
+                {c}
+              </li>
+            ))}
+          </ul>
+          <div className="mt-7 flex flex-wrap gap-3">
+            <Link href="/location-utilitaire-toulouse" className="btn btn-primary">
+              Louer un utilitaire à Toulouse <Icon name="arrow" className="size-4" />
+            </Link>
+            <Link href="/agence" className="btn border border-white/25 text-white hover:border-lime hover:text-lime">
+              Venir à l’agence
+            </Link>
+          </div>
         </div>
       </section>
 

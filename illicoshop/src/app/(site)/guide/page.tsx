@@ -5,15 +5,15 @@ import { GUIDE_PAGES, RENTAL_PAGES } from '@/content/links';
 import { pageMeta } from '@/lib/seo';
 
 export const metadata = pageMeta({
-  title: 'Guides de la location d’utilitaire',
-  description: 'Nos conseils pour louer un utilitaire sereinement : choisir le bon volume, connaître le permis nécessaire, comprendre la caution, préparer son départ.',
+  title: 'Guides de la location d’utilitaire à Toulouse',
+  description: 'Nos guides pour louer un utilitaire à Toulouse sereinement : choisir le bon volume, connaître le permis nécessaire, comprendre la caution, préparer son départ.',
   path: '/guide',
 });
 
 export default function GuidesPage() {
   return (
     <>
-      <ContentHero crumbs={[{ label: 'Guides' }]} eyebrow="Guides pratiques" title="Tout savoir pour louer un utilitaire" intro="Des réponses claires aux questions que l’on se pose avant de louer un fourgon ou un camion : volume, permis, caution, organisation." />
+      <ContentHero crumbs={[{ label: 'Guides' }]} eyebrow="Guides pratiques" title="Tout savoir pour louer un utilitaire à Toulouse" intro="Des réponses claires aux questions que l’on se pose avant de louer un fourgon ou un camion : volume, permis, caution, organisation." />
       <div className="container-page mt-10 max-w-4xl">
         <ul className="grid gap-4 sm:grid-cols-2">
           {GUIDE_PAGES.map((g) => (

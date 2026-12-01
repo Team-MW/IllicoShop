@@ -2,11 +2,11 @@ import Link from 'next/link';
 import { BookingCta, ContentHero, HeroActions, PageFaq, Prose, RelatedLinks, VehicleGrid } from '@/components/ContentPage';
 import { pageMeta } from '@/lib/seo';
 
-const PATH = '/location-camion-hayon';
+const PATH = '/location-camion-hayon-toulouse';
 
 export const metadata = pageMeta({
-  title: 'Location de camion avec hayon à Toulouse',
-  description: 'Louez un camion caisse avec hayon élévateur à Toulouse : idéal pour un déménagement ou des charges lourdes. Réservation en ligne.',
+  title: 'Location camion avec hayon à Toulouse',
+  description: 'Location de camion avec hayon à Toulouse : le hayon élévateur charge sans effort meubles et électroménager. Le véhicule idéal pour déménager.',
   path: PATH,
 });
 
@@ -42,7 +42,7 @@ export default function Page() {
           nettement supérieur, souvent de l’ordre de 20 m³ pour un modèle qui se conduit avec le permis B.
         </p>
         <p>
-          Choisissez plutôt un <Link href="/location-fourgon">fourgon</Link> pour un petit volume ou un transport ponctuel, et un camion avec hayon dès que vous déménagez un logement de plusieurs pièces ou que vous transportez des objets lourds.
+          Choisissez plutôt un <Link href="/location-fourgon-toulouse">fourgon</Link> pour un petit volume ou un transport ponctuel, et un camion avec hayon dès que vous déménagez un logement de plusieurs pièces ou que vous transportez des objets lourds.
           Notre guide <Link href="/guide/quel-utilitaire-choisir">Quel utilitaire choisir ?</Link> vous aide à estimer le volume nécessaire.
         </p>
 

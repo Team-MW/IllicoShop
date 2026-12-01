@@ -2,11 +2,11 @@ import Link from 'next/link';
 import { BookingCta, ContentHero, HeroActions, PageFaq, Prose, RelatedLinks, VehicleGrid } from '@/components/ContentPage';
 import { pageMeta } from '@/lib/seo';
 
-const PATH = '/location-utilitaire-demenagement';
+const PATH = '/location-utilitaire-demenagement-toulouse';
 
 export const metadata = pageMeta({
-  title: 'Location d’utilitaire pour déménagement à Toulouse',
-  description: 'Déménagez vous-même avec un utilitaire loué à Toulouse : fourgon ou camion avec hayon, conseils pour choisir le volume et organiser la journée.',
+  title: 'Location utilitaire déménagement à Toulouse',
+  description: 'Déménagez vous-même à Toulouse avec un utilitaire de location : quel volume choisir, comment charger, combien de temps prévoir. Réservation en ligne.',
   path: PATH,
   image: '/vehicles/fiat-ducato-1.jpg',
 });
@@ -17,7 +17,7 @@ export default function Page() {
       <ContentHero
         crumbs={[{ label: 'Utilitaires', href: '/catalogue' }, { label: 'Déménagement' }]}
         eyebrow="Déménagement"
-        title="Louer un utilitaire pour son déménagement"
+        title="Louer un utilitaire pour son déménagement à Toulouse"
         intro="Déménager soi-même, c’est avant tout choisir le bon véhicule et bien s’organiser. Voici comment réussir votre déménagement avec un utilitaire loué à Toulouse."
       >
         <HeroActions />
@@ -39,7 +39,7 @@ export default function Page() {
               <td>Chambre, studio</td>
               <td>environ 6 à 10 m³</td>
               <td>
-                <Link href="/location-fourgon">Fourgon</Link>
+                <Link href="/location-fourgon-toulouse">Fourgon</Link>
               </td>
             </tr>
             <tr>
@@ -51,13 +51,13 @@ export default function Page() {
               <td>Trois-pièces</td>
               <td>environ 15 à 25 m³</td>
               <td>
-                <Link href="/location-camion-hayon">Camion caisse avec hayon</Link>
+                <Link href="/location-camion-hayon-toulouse">Camion caisse avec hayon</Link>
               </td>
             </tr>
             <tr>
               <td>Maison, grand logement</td>
               <td>30 m³ et plus</td>
-              <td>Plusieurs trajets, ou <Link href="/location-camion">camion porteur</Link> (permis C1 ou C)</td>
+              <td>Plusieurs trajets, ou <Link href="/location-camion-toulouse">camion porteur</Link> (permis C1 ou C)</td>
             </tr>
           </tbody>
         </table>
@@ -67,7 +67,7 @@ export default function Page() {
           <li><strong>Réservez tôt</strong>, surtout pour un week-end ou une fin de mois, périodes les plus demandées.</li>
           <li>Estimez la <strong>durée réelle</strong> : chargement, trajet, déchargement et retour du véhicule. Chaque tranche de 24 heures commencée est facturée.</li>
           <li>Préparez tous vos cartons avant de récupérer le véhicule, pour ne pas perdre de temps de location.</li>
-          <li>Vérifiez les <strong>accès</strong> aux deux adresses : hauteur des porches, stationnement, autorisation de la mairie si nécessaire.</li>
+          <li>Vérifiez les <strong>accès</strong> aux deux adresses : hauteur des porches, largeur des rues, stationnement. Dans le centre de Toulouse comme dans beaucoup de centres-villes, renseignez-vous auprès de la mairie si vous devez réserver un emplacement de stationnement.</li>
           <li>Prévoyez de quoi arrimer et protéger : sangles, couvertures, diable. Les options proposées par l’agence s’ajoutent lors de la réservation.</li>
         </ul>
 
