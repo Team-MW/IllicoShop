@@ -1,10 +1,13 @@
 import Link from 'next/link';
+import { Suspense } from 'react';
+import { SearchBox } from './SearchBox';
 import { SearchBar } from './SearchBar';
 import { Breadcrumbs } from './Seo';
 import { VehicleCard } from './VehicleCard';
 import { getStore } from '@/lib/db';
 import { CATEGORY_LABEL } from '@/lib/format';
 import { periodQuery, readPeriod, todayParis } from '@/lib/period';
+import { vehicleMatches } from '@/lib/search';
 import { offerFor } from '@/lib/site';
 import { fmtDateTime } from '@/lib/time';
 import type { VehicleCategory } from '@/lib/types';
@@ -29,8 +32,11 @@ export async function Listing({
   const period = readPeriod(sp);
   const cat = categories.find((c) => c === sp.cat) ?? null;
   const q = periodQuery(period);
+  // Recherche libre : modèle, catégorie ou caractéristique (« boxer », « hayon », « 12 m3 », « permis C »…).
+  const search = (Array.isArray(sp.q) ? sp.q[0] : sp.q)?.trim().slice(0, 80) ?? '';
+  const sq = search ? `&q=${encodeURIComponent(search)}` : '';
   const vehicles = db.vehicles
-    .filter((v) => v.status === 'publie' && categories.includes(v.category) && (!cat || v.category === cat))
+    .filter((v) => v.status === 'publie' && categories.includes(v.category) && (!cat || v.category === cat) && vehicleMatches(v, search))
     .map((v) => ({ v, ...offerFor(db, v, period) }))
     // D'abord les véhicules réservables en ligne et disponibles, puis ceux « sur demande ».
     .sort((a, b) => Number(b.v.pricePerDayCents !== null) - Number(a.v.pricePerDayCents !== null) || Number(b.available ?? true) - Number(a.available ?? true));
@@ -52,7 +58,7 @@ export async function Listing({
       </section>
       <div className="container-page -mt-14">
         <div className="card p-4">
-          <SearchBar debut={period.debut} fin={period.fin} minDate={todayParis()} action={path} submitLabel="Mettre à jour" hidden={cat ? { cat } : {}} />
+          <SearchBar debut={period.debut} fin={period.fin} minDate={todayParis()} action={path} submitLabel="Mettre à jour" hidden={{ ...(cat ? { cat } : {}), ...(search ? { q: search } : {}) }} />
         </div>
         {period.error && (
           <p role="alert" className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-800">
@@ -62,12 +68,21 @@ export async function Listing({
         {categories.length > 1 && (
           <nav className="-mx-4 mt-6 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:mt-8 sm:flex-wrap sm:px-0" aria-label="Filtrer par catégorie">
             {filters.map(([id, label]) => (
-              <Link key={id} href={`${path}?${q}${id ? `&cat=${id}` : ''}`} aria-current={(cat ?? '') === id ? 'true' : undefined} className={`btn btn-sm ${(cat ?? '') === id ? 'btn-dark' : 'btn-outline'}`}>
+              <Link key={id} href={`${path}?${q}${id ? `&cat=${id}` : ''}${sq}`} aria-current={(cat ?? '') === id ? 'true' : undefined} className={`btn btn-sm ${(cat ?? '') === id ? 'btn-dark' : 'btn-outline'}`}>
                 {label}
               </Link>
             ))}
           </nav>
         )}
+        <div className="mt-4 flex flex-col gap-2 sm:mt-5 sm:flex-row sm:items-center sm:gap-4">
+          <Suspense fallback={<div className="h-12 flex-1 rounded-xl border border-line bg-white" />}>
+            <SearchBox placeholder="Modèle, volume, hayon, permis…" label="Rechercher un véhicule" className="min-w-0 flex-1 sm:max-w-md" />
+          </Suspense>
+          <p className="text-sm text-muted" aria-live="polite">
+            {vehicles.length} véhicule{vehicles.length > 1 ? 's' : ''}
+            {search ? ` pour « ${search} »` : ''}
+          </p>
+        </div>
         {/* Titre de section pour les lecteurs d'écran : garde une hiérarchie de titres correcte. */}
         <h2 className="sr-only">Véhicules proposés</h2>
         {vehicles.length ? (
@@ -78,9 +93,9 @@ export async function Listing({
           </div>
         ) : (
           <div className="card mt-8 p-10 text-center">
-            <p className="mx-auto max-w-md text-muted">{emptyText}</p>
-            <Link href="/agence" className="btn btn-outline mt-5">
-              Contacter l’agence
+            <p className="mx-auto max-w-md text-muted">{search ? `Aucun véhicule ne correspond à « ${search} ». Essayez un autre mot : un modèle (Master, Boxer…), « fourgon », « hayon », « permis C ».` : emptyText}</p>
+            <Link href={search ? `${path}?${q}${cat ? `&cat=${cat}` : ''}` : '/agence'} className="btn btn-outline mt-5">
+              {search ? 'Voir tous les véhicules' : 'Contacter l’agence'}
             </Link>
           </div>
         )}

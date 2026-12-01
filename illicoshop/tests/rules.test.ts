@@ -78,3 +78,26 @@ test('disponibilités : intervalles semi-ouverts, temps de préparation, blocage
   assert.equal(findConflicts({ ...base, blocks, startUtc: paris('2026-07-01T17:00'), endUtc: paris('2026-07-02T10:00') })[0].type, 'blocage');
   assert.equal(findConflicts({ ...base, blocks, startUtc: paris('2026-07-01T18:00'), endUtc: paris('2026-07-02T10:00') }).length, 0);
 });
+
+test('recherche de véhicule : modèle, catégorie et caractéristiques, sans accents ni casse', async () => {
+  const { vehicleMatches, fold } = await import('../src/lib/search');
+  const { seedVehicles } = await import('../src/lib/seed');
+  const fleet = seedVehicles(Date.now());
+  const find = (q: string, internal = false) => fleet.filter((v) => vehicleMatches(v, q, { internal })).map((v) => v.id);
+  assert.equal(fold('Caisse + Hayon 20 m³ — Étagé'), 'caisse hayon 20 m3 etage');
+  assert.deepEqual(find(''), fleet.map((v) => v.id)); // recherche vide : tout le parc
+  assert.deepEqual(find('MASTER'), ['U01']);
+  assert.deepEqual(find('  bóxer '), ['U03']);
+  assert.ok(find('fourgon').includes('U01') && !find('fourgon').includes('C01'));
+  assert.deepEqual(find('hayon'), ['U02']);
+  assert.deepEqual(find('permis c').sort(), ['C01', 'C02']);
+  assert.deepEqual(find('iveco fourgon').sort(), ['U06', 'U07']); // tous les mots doivent correspondre
+  assert.deepEqual(find('ducato hayon'), ['U02']);
+  assert.deepEqual(find('zzz introuvable'), []);
+  // L'immatriculation et l'état « brouillon » ne se cherchent que dans l'espace agence.
+  fleet[0].plate = 'AB-123-CD';
+  assert.deepEqual(find('ab123cd'), []);
+  assert.deepEqual(find('ab123cd', true), ['U01']);
+  assert.deepEqual(find('AB-123', true), ['U01']);
+  assert.ok(find('brouillon', true).includes('R01') && !find('brouillon').includes('R01'));
+});

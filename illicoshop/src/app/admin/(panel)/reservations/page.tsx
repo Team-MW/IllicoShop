@@ -1,5 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { Suspense } from 'react';
+import { SearchBox } from '@/components/SearchBox';
+import { fold, matches } from '@/lib/search';
 import { Badge } from '@/components/Badge';
 import { Empty, PageHeader, Panel } from '@/components/admin';
 import { getStore } from '@/lib/db';
@@ -15,9 +18,11 @@ export default async function ReservationsPage({ searchParams }: { searchParams:
   const sp = await searchParams;
   const db = (await getStore().read());
   const statut = (Object.keys(STATUS_LABEL) as ReservationStatus[]).find((s) => s === sp.statut) ?? null;
-  const q = (sp.q ?? '').trim().toLowerCase();
+  const q = (sp.q ?? '').trim().slice(0, 80);
+  const counts = db.reservations.reduce<Record<string, number>>((acc, r) => ((acc[r.status] = (acc[r.status] ?? 0) + 1), acc), {});
+  const statusHref = (s: string) => `/admin/reservations?${new URLSearchParams({ ...(q ? { q } : {}), ...(s ? { statut: s } : {}) })}`;
   const rows = db.reservations
-    .filter((r) => (!statut || r.status === statut) && (!q || [r.number, r.customer.name, r.customer.email, r.customer.phone, r.vehicleName, r.vehicleId].some((f) => f.toLowerCase().includes(q))))
+    .filter((r) => (!statut || r.status === statut) && (!q || matches(fold([r.number, r.number.slice(-4), r.customer.name, r.customer.email, r.customer.phone, r.customer.phone.replace(/\D/g, ''), r.vehicleName, r.vehicleId, STATUS_LABEL[r.status], fmtShortDateTime(r.startUtc), r.internalNote ?? ''].join(' ')), q)))
     .sort((a, b) => b.createdAt - a.createdAt)
     .slice(0, 200);
 
@@ -29,28 +34,23 @@ export default async function ReservationsPage({ searchParams }: { searchParams:
         </Link>
       </PageHeader>
       <Panel>
-        <form method="get" className="mb-5 grid grid-cols-[1fr_auto] items-end gap-3 sm:flex sm:flex-wrap">
-          <div className="col-span-2 sm:min-w-48 sm:flex-1">
-            <label className="label" htmlFor="q">
-              Recherche
-            </label>
-            <input id="q" name="q" defaultValue={sp.q ?? ''} className="input" placeholder="Numéro, client, véhicule…" />
-          </div>
-          <div>
-            <label className="label" htmlFor="statut">
-              Statut
-            </label>
-            <select id="statut" name="statut" defaultValue={statut ?? ''} className="input">
-              <option value="">Tous</option>
-              {Object.entries(STATUS_LABEL).map(([k, v]) => (
-                <option key={k} value={k}>
-                  {v}
-                </option>
+        <div className="mb-5 space-y-3">
+          <Suspense fallback={<div className="h-12 rounded-xl border border-line bg-white" />}>
+            <SearchBox placeholder="Numéro, client, téléphone, véhicule…" label="Rechercher une réservation" />
+          </Suspense>
+          <nav className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0" aria-label="Filtrer par statut">
+            <Link href={statusHref('')} aria-current={!statut ? 'true' : undefined} className={`btn btn-sm ${!statut ? 'btn-dark' : 'btn-outline'}`}>
+              Toutes ({db.reservations.length})
+            </Link>
+            {(Object.entries(STATUS_LABEL) as [ReservationStatus, string][])
+              .filter(([k]) => counts[k] || k === statut)
+              .map(([k, v]) => (
+                <Link key={k} href={statusHref(k)} aria-current={statut === k ? 'true' : undefined} className={`btn btn-sm ${statut === k ? 'btn-dark' : 'btn-outline'}`}>
+                  {v} ({counts[k] ?? 0})
+                </Link>
               ))}
-            </select>
-          </div>
-          <button className="btn btn-dark">Filtrer</button>
-        </form>
+          </nav>
+        </div>
         {rows.length ? (
           <>
           <ul className="space-y-3 sm:hidden">

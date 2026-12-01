@@ -1,5 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { Suspense } from 'react';
+import { SearchBox } from '@/components/SearchBox';
+import { vehicleMatches } from '@/lib/search';
 import { Badge } from '@/components/Badge';
 import { Details, PageHeader, Panel } from '@/components/admin';
 import { ActionForm, SubmitButton } from '@/components/forms';
@@ -12,14 +15,25 @@ import { CATEGORY_LABEL, euroOr } from '@/lib/format';
 
 export const metadata: Metadata = { title: 'Véhicules' };
 
-export default async function VehiclesPage() {
+export default async function VehiclesPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  const q = ((await searchParams).q ?? '').trim().slice(0, 80);
   const user = await requireUser('agent');
-  const vehicles = (await getStore().read()).vehicles;
+  const all = (await getStore().read()).vehicles;
+  const vehicles = all.filter((v) => vehicleMatches(v, q, { internal: true }));
   return (
     <>
       <PageHeader title="Véhicules" subtitle="Seuls les véhicules publiés sont visibles et réservables sur le site." />
       <Panel>
-        <div className="overflow-x-auto">
+        <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
+          <Suspense fallback={<div className="h-12 flex-1 rounded-xl border border-line bg-white" />}>
+            <SearchBox placeholder="Modèle, code, immatriculation, hayon, permis…" label="Rechercher un véhicule" className="min-w-0 flex-1 sm:max-w-md" />
+          </Suspense>
+          <p className="text-sm text-muted" aria-live="polite">
+            {vehicles.length} sur {all.length} véhicule{all.length > 1 ? 's' : ''}
+          </p>
+        </div>
+        {vehicles.length === 0 && <p className="rounded-xl bg-paper px-4 py-6 text-center text-sm text-muted">Aucun véhicule ne correspond à « {q} ».</p>}
+        <div className={vehicles.length ? 'overflow-x-auto' : 'hidden'}>
           <table className="table-admin">
             <thead>
               <tr>

@@ -16,16 +16,17 @@ export function specChips(v: Vehicle): { icon: IconName; label: string }[] {
 }
 
 export function VehicleCard({ vehicle: v, quote, available, href, priority = false }: { vehicle: Vehicle; quote: Quote | null; available: boolean | null; href: string; priority?: boolean }) {
+  // Toute la carte est cliquable : le lien du titre s'étend sur la carte entière (un seul lien pour le clavier et les lecteurs d'écran).
   return (
-    <article className="card group flex flex-col overflow-hidden transition hover:-translate-y-0.5 hover:shadow-xl">
-      <Link href={href} className="relative block aspect-[16/10] overflow-hidden bg-ink" tabIndex={-1} aria-hidden="true">
+    <article className="card group relative flex cursor-pointer flex-col overflow-hidden transition hover:-translate-y-0.5 hover:shadow-xl focus-within:ring-2 focus-within:ring-ink">
+      <div className="relative block aspect-[16/10] overflow-hidden bg-ink">
         <Photo src={v.photos[0]?.url ?? null} alt={v.name} sizes="(min-width: 1024px) 380px, (min-width: 640px) 50vw, 100vw" priority={priority} kind={v.category === 'remorque' ? 'trailer' : 'van'} />
         <span className="absolute top-3 left-3 rounded-full bg-white/95 px-3 py-1 text-xs font-bold text-ink">{CATEGORY_LABEL[v.category]}</span>
-      </Link>
+      </div>
       <div className="flex flex-1 flex-col gap-4 p-5">
         <div>
           <h3 className="text-lg font-bold">
-            <Link href={href} className="hover:underline">
+            <Link href={href} className="after:absolute after:inset-0 after:z-10 after:content-[''] group-hover:underline focus:outline-none">
               {v.name}
             </Link>
           </h3>
@@ -63,15 +64,15 @@ export function VehicleCard({ vehicle: v, quote, available, href, priority = fal
             )}
           </div>
           {v.pricePerDayCents === null ? (
-            <Link href={href} className="btn btn-outline btn-sm">
+            <span className="btn btn-outline btn-sm" aria-hidden="true">
               Voir <Icon name="arrow" className="size-3.5" />
-            </Link>
+            </span>
           ) : available === false ? (
             <Badge tone="danger">Indisponible à ces dates</Badge>
           ) : (
-            <Link href={href} className="btn btn-dark btn-sm">
+            <span className="btn btn-dark btn-sm transition group-hover:bg-lime group-hover:text-ink" aria-hidden="true">
               {available ? 'Choisir' : 'Voir'} <Icon name="arrow" className="size-3.5" />
-            </Link>
+            </span>
           )}
         </div>
       </div>

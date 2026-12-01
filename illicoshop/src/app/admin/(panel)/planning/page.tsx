@@ -1,5 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { Suspense } from 'react';
+import { SearchBox } from '@/components/SearchBox';
+import { fold, matches, vehicleHaystack } from '@/lib/search';
 import { Empty, Field, PageHeader, Panel, Stat } from '@/components/admin';
 import { ActionForm, SubmitButton } from '@/components/forms';
 import { addBlockAction, removeBlockAction } from '../../actions';
@@ -44,12 +47,14 @@ export default async function PlanningPage({ searchParams }: { searchParams: Pro
   const now = Date.now();
   const today = parisDayStart(now);
   const DAYS = VIEWS.find((n) => String(n) === sp.vue) ?? 14;
+  const search = (sp.q ?? '').trim().slice(0, 80);
   const from = parisDayStart((sp.du && parseParisInput(`${sp.du}T12:00`)) || now);
   const days = Array.from({ length: DAYS }, (_, i) => parisDayStart(from + HALF_DAY, i));
   const to = parisDayStart(from + HALF_DAY, DAYS);
   const span = to - from;
   const href = (du: number | null, vue: number = DAYS) => {
     const q = new URLSearchParams();
+    if (search) q.set('q', search);
     if (du !== null) q.set('du', isoDay(du));
     if (vue !== 14) q.set('vue', String(vue));
     const qs = q.toString();
@@ -100,6 +105,8 @@ export default async function PlanningPage({ searchParams }: { searchParams: Pro
   }, []);
   // Case d'aujourd'hui : départ à la prochaine demi-heure (un départ à 9 h serait déjà passé l'après-midi).
   const todaySlot = toParisInput(Math.ceil(now / 1_800_000) * 1_800_000);
+  // Recherche : un véhicule (modèle, code, immatriculation, caractéristique) ou un client présent sur la période.
+  const rowsShown = db.vehicles.filter((v) => !search || matches(`${vehicleHaystack(v, { internal: true })} ${fold(shown.filter((r) => r.vehicleId === v.id && r.startUtc < to && r.endUtc > from).map((r) => `${r.customer.name} ${r.number}`).join(' '))}`, search));
   const nowPct = now >= from && now < to ? ((now - from) / span) * 100 : null;
 
   return (
@@ -131,6 +138,7 @@ export default async function PlanningPage({ searchParams }: { searchParams: Pro
             </Link>
             <form method="get" action="/admin/planning" className="ml-1 hidden items-center gap-2 sm:flex">
               {DAYS !== 14 && <input type="hidden" name="vue" value={DAYS} />}
+              {search && <input type="hidden" name="q" value={search} />}
               <label htmlFor="du" className="sr-only">
                 Aller à une date
               </label>
@@ -149,6 +157,9 @@ export default async function PlanningPage({ searchParams }: { searchParams: Pro
           </div>
         </div>
 
+        <Suspense fallback={<div className="mb-4 h-12 rounded-xl border border-line bg-white" />}>
+          <SearchBox placeholder="Véhicule, immatriculation ou client…" label="Rechercher dans le planning" className="mb-4 sm:max-w-md" />
+        </Suspense>
         <div className="overflow-x-auto rounded-xl border border-line">
           <div className={minWidth}>
             {/* En-tête : mois, puis jours */}
@@ -173,7 +184,8 @@ export default async function PlanningPage({ searchParams }: { searchParams: Pro
               </div>
             </div>
 
-            {db.vehicles.map((v) => {
+            {rowsShown.length === 0 && <p className="px-4 py-8 text-center text-sm text-muted">Aucun véhicule ni client ne correspond à « {search} ».</p>}
+            {rowsShown.map((v) => {
               const res = shown.filter((r) => r.vehicleId === v.id && r.startUtc < to && r.endUtc > from);
               const blocks = db.blocks.filter((b) => b.vehicleId === v.id && b.startUtc < to && b.endUtc > from);
               const busy = busyNow(v.id);
