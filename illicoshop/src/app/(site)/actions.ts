@@ -27,18 +27,15 @@ export async function createReservationAction(_prev: ActionState, fd: FormData):
   } catch (e) {
     return failure(e);
   }
-  // « Réserver et payer » : on enchaîne directement sur la page de paiement sécurisée.
-  if (fd.get('intent') === 'pay') {
-    let url: string | null = null;
-    try {
-      url = await svc.startOnlinePayment(token);
-    } catch (e) {
-      if (!(e instanceof AppError || e instanceof ProviderError)) console.error(e);
-    }
-    if (url) redirect(url);
-    redirect(`/suivi?token=${token}&nouveau=1&erreur=${encodeURIComponent('Votre demande est enregistrée, mais le paiement n’a pas pu démarrer. Vous pouvez payer depuis cette page.')}`);
+  // Le paiement est obligatoire pour réserver : on enchaîne directement sur la page de paiement sécurisée.
+  let url: string | null = null;
+  try {
+    url = await svc.startOnlinePayment(token);
+  } catch (e) {
+    if (!(e instanceof AppError || e instanceof ProviderError)) console.error(e);
   }
-  redirect(`/suivi?token=${token}&nouveau=1`);
+  if (url) redirect(url);
+  redirect(`/suivi?token=${token}&erreur=${encodeURIComponent('Le paiement n’a pas pu démarrer. Votre créneau est retenu 30 minutes : réessayez depuis cette page.')}`);
 }
 
 /** Le client ajoute un jour à sa location depuis son lien de suivi. */

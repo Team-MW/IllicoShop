@@ -26,6 +26,7 @@ export function parseIntOrNull(raw: FormDataEntryValue | null, label: string): n
 export const eurosInput = (cents: number | null) => (cents === null ? '' : (cents / 100).toFixed(2).replace('.', ',').replace(',00', ''));
 
 export const STATUS_LABEL: Record<ReservationStatus, string> = {
+  attente_paiement: 'En attente de paiement',
   attente_validation: 'En attente de validation',
   confirmee: 'Confirmée',
   refusee: 'Refusée',
@@ -38,6 +39,7 @@ export const STATUS_LABEL: Record<ReservationStatus, string> = {
 export type Tone = 'neutral' | 'info' | 'success' | 'warning' | 'danger';
 
 export const STATUS_TONE: Record<ReservationStatus, Tone> = {
+  attente_paiement: 'warning',
   attente_validation: 'warning',
   confirmee: 'success',
   refusee: 'danger',

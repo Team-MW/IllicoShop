@@ -63,7 +63,12 @@ export function departureBlockers(res: Reservation, payments: PaymentRecord[], d
   return blockers;
 }
 
-const PAYABLE = ['attente_validation', 'confirmee', 'en_cours', 'terminee'];
+const PAYABLE = ['attente_paiement', 'attente_validation', 'confirmee', 'en_cours', 'terminee'];
+
+/** Montant à régler en ligne pour que la réservation soit prise en compte (totalité, ou acompte). */
+export function requiredToBook(res: Reservation, settings: Settings): number {
+  return settings.paymentMode === 'acompte' ? advanceAmount(res.quote.totalCents, settings.advancePercent) : res.quote.totalCents;
+}
 
 /** Montant proposé au paiement en ligne (0 = rien à payer en ligne). */
 export function onlinePaymentAmount(res: Reservation, payments: PaymentRecord[], settings: Settings): number {

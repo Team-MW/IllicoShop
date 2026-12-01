@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { findConflicts } from './availability';
+import { findConflicts, holdsSlot } from './availability';
 import { getConfig } from './config';
 import { getStore, newId } from './db';
 import {
@@ -10,6 +10,7 @@ import {
   depositWindowOpensAt,
   isDepositActive,
   onlinePaymentAmount,
+  requiredToBook,
 } from './finance';
 import { deleteFile, putFile, sniffMime } from './files';
 import { hashPassword, verifyPassword } from './password';
@@ -43,6 +44,10 @@ import {
 const MAX_RENTAL_DAYS = 60;
 const MAX_PENDING_PER_EMAIL = 3;
 const MAX_WEB_REQUESTS_PER_HOUR = 40;
+/** Durée pendant laquelle un créneau est retenu en attendant le paiement. */
+export const HOLD_MS = 30 * 60_000;
+/** Marge après la fin de la retenue avant d'annuler une réservation restée impayée (paiement en cours de confirmation). */
+const HOLD_GRACE_MS = 10 * 60_000;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 export function audit(db: Db, actor: string, action: string, target: string, detail = ''): void {
@@ -106,6 +111,7 @@ export async function createReservation(input: CreateReservationInput): Promise<
       if (existing) return existing; // double clic : même réservation
     }
     const now = Date.now();
+    expireUnpaid(db, now);
     const vehicle = db.vehicles.find((v) => v.id === input.vehicleId);
     if (!vehicle || vehicle.status !== 'publie') throw new AppError('Ce véhicule n’est pas réservable.', 404);
     const periodError = validatePeriod(input.startUtc, input.endUtc, now, input.source === 'agence' ? 12 : 0);
@@ -127,7 +133,7 @@ export async function createReservation(input: CreateReservationInput): Promise<
     });
     if (input.source === 'web') {
       // Garde-fous contre les demandes abusives : sans eux, de fausses demandes pourraient bloquer tout le planning.
-      const pending = db.reservations.filter((r) => r.status === 'attente_validation');
+      const pending = db.reservations.filter((r) => r.status === 'attente_validation' || (r.status === 'attente_paiement' && holdsSlot(r, now)));
       if (pending.filter((r) => r.customer.email === customer.email).length >= MAX_PENDING_PER_EMAIL) {
         throw new AppError('Vous avez déjà plusieurs demandes en attente de validation. Attendez la réponse de l’agence ou contactez-la directement.', 429);
       }
@@ -150,7 +156,8 @@ export async function createReservation(input: CreateReservationInput): Promise<
     const year = parisYear(now);
     const n = (db.counters[`res-${year}`] ?? 0) + 1;
     db.counters[`res-${year}`] = n;
-    const status: ReservationStatus = input.source === 'agence' ? 'confirmee' : 'attente_validation';
+    // Sur le site, le paiement est obligatoire pour réserver : la demande attend le paiement, créneau retenu 30 minutes.
+    const status: ReservationStatus = input.source === 'agence' ? 'confirmee' : 'attente_paiement';
     const res: Reservation = {
       id: newId('res'),
       number: `IS-${year}-${String(n).padStart(4, '0')}`,
@@ -169,6 +176,7 @@ export async function createReservation(input: CreateReservationInput): Promise<
       departure: null,
       return: null,
       closedAt: null,
+      holdUntil: status === 'attente_paiement' ? now + HOLD_MS : null,
       history: [{ at: now, status, by: input.actor, note: null }],
     };
     db.reservations.push(res);
@@ -227,7 +235,47 @@ export async function extendReservation(ref: { id?: string; token?: string }, da
   });
 }
 
+/** Annule les réservations du site restées impayées une fois leur délai (et sa marge) écoulé. */
+function expireUnpaid(db: Db, now: number): number {
+  let n = 0;
+  for (const res of db.reservations) {
+    if (res.status !== 'attente_paiement' || !res.holdUntil || res.holdUntil + HOLD_GRACE_MS > now) continue;
+    if (computeTotals(res, db.payments).paidGrossCents > 0) continue; // un paiement partiel existe : à traiter par l'agence
+    res.holdUntil = null;
+    pushStatus(res, 'annulee', 'système', 'Paiement non reçu dans le délai');
+    n++;
+  }
+  return n;
+}
+
+/** Nettoyage à la demande (pages de l'agence, suivi) : n'écrit que s'il y a réellement quelque chose à annuler. */
+export async function cleanupExpired(): Promise<void> {
+  const now = Date.now();
+  const db = await getStore().read();
+  if (!db.reservations.some((r) => r.status === 'attente_paiement' && r.holdUntil && r.holdUntil + HOLD_GRACE_MS <= now)) return;
+  await getStore().tx((d) => void expireUnpaid(d, Date.now()));
+}
+
+/**
+ * Appelé après chaque encaissement : une réservation « en attente de paiement » devient une vraie demande
+ * dès que le montant exigé est réglé. Si le délai était dépassé et que le créneau a été pris entre-temps,
+ * elle est annulée et une alerte demande le remboursement.
+ */
+function markBookedIfPaid(db: Db, res: Reservation): void {
+  if (res.status !== 'attente_paiement') return;
+  if (computeTotals(res, db.payments).paidGrossCents < requiredToBook(res, db.settings)) return;
+  const now = Date.now();
+  const taken =
+    !holdsSlot(res, now) &&
+    findConflicts({ vehicleId: res.vehicleId, startUtc: res.startUtc, endUtc: res.endUtc, prepMinutes: db.settings.prepMinutes, reservations: db.reservations, blocks: db.blocks, excludeReservationId: res.id, now }).length > 0;
+  res.holdUntil = null;
+  if (taken) pushStatus(res, 'annulee', 'système', 'Paiement reçu après le délai : créneau déjà pris');
+  else pushStatus(res, 'attente_validation', 'système', 'Paiement reçu');
+}
+
 const MANUAL_TRANSITIONS: Partial<Record<ReservationStatus, ReservationStatus[]>> = {
+  // L'agence peut accepter une demande sans paiement en ligne (règlement prévu au comptoir), ou l'annuler.
+  attente_paiement: ['attente_validation', 'annulee'],
   attente_validation: ['confirmee', 'refusee', 'annulee'],
   confirmee: ['annulee'],
 };
@@ -245,6 +293,7 @@ export async function setReservationStatus(id: string, to: ReservationStatus, ac
   await getStore().tx((db) => {
     const res = getRes(db, id);
     if (!allowedTransitions(res.status).includes(to)) throw new AppError('Changement de statut non autorisé.');
+    res.holdUntil = null;
     pushStatus(res, to, actor, note);
     if (to === 'refusee' || to === 'annulee') {
       const t = computeTotals(res, db.payments);
@@ -276,6 +325,13 @@ export async function startOnlinePayment(token: string): Promise<string> {
     const amountCents = onlinePaymentAmount(res, db.payments, db.settings);
     if (amountCents <= 0) throw new AppError('Aucun paiement en ligne n’est attendu pour cette réservation.');
     const now = Date.now();
+    if (res.status === 'attente_paiement') {
+      // Délai dépassé : on ne laisse payer que si le véhicule est toujours libre, puis on retient de nouveau le créneau.
+      if (!holdsSlot(res, now) && findConflicts({ vehicleId: res.vehicleId, startUtc: res.startUtc, endUtc: res.endUtc, prepMinutes: db.settings.prepMinutes, reservations: db.reservations, blocks: db.blocks, excludeReservationId: res.id, now }).length) {
+        throw new AppError('Le délai de paiement est dépassé et ce véhicule a été réservé entre-temps. Choisissez d’autres dates.', 409);
+      }
+      res.holdUntil = now + HOLD_MS;
+    }
     const rec: PaymentRecord = {
       id: newId('pay'),
       reservationId: res.id,
@@ -384,6 +440,7 @@ export async function applyPaymentEvent(evt: PaymentEvent): Promise<'applied' | 
           pay.status = 'succeeded';
           if (typeof evt.amountCents === 'number' && evt.amountCents > 0) pay.amountCents = evt.amountCents;
           audit(db, 'prestataire', 'paiement.recu', res.number, `${euros(pay.amountCents)} (${pay.method})`);
+          markBookedIfPaid(db, res);
           // Un paiement arrivé après annulation n'est jamais perdu en silence.
           if (res.status === 'annulee' || res.status === 'refusee') {
             alert(db, 'paiement_apres_annulation', res.id, `${res.number} : paiement de ${euros(pay.amountCents)} reçu après annulation, à rembourser.`);
@@ -545,6 +602,7 @@ export async function recordTpePayment(resId: string, input: { amountCents: numb
       updatedAt: now,
     });
     audit(db, actor, 'paiement.tpe', res.number, `${euros(input.amountCents)} · ticket ${input.tpeRef}`);
+    markBookedIfPaid(db, res);
   });
 }
 

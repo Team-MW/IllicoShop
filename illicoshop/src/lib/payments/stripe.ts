@@ -53,6 +53,8 @@ export function stripeProvider(secretKey: string): PaymentProvider {
           allowed_payment_method_types: { 0: 'card' },
           locale: 'fr',
           customer_email: p.customerEmail,
+          // La page de paiement expire au bout de 31 minutes (minimum autorisé : 30), comme la retenue du créneau.
+          expires_at: Math.floor(Date.now() / 1000) + 31 * 60,
           success_url: p.returnUrl,
           cancel_url: p.returnUrl,
           metadata,

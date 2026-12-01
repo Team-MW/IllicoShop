@@ -28,8 +28,8 @@ async function book() {
     optionIds: [],
     customer: { name: 'Camille Martin', email: 'camille@example.org', phone: '06 00 00 00 00', licenseNumber: '12AB34567' },
     idempotencyKey: null,
-    source: 'web',
-    actor: 'client',
+    source: 'agence', // réservation au comptoir : confirmée d'emblée, le dossier est modifiable
+    actor: 'agent@test',
   });
 }
 
@@ -82,7 +82,7 @@ test('garde-fous : pas plus de 3 demandes en attente par adresse e-mail', async 
   await assert.doesNotReject(ask(4, 'autre-client@example.org')); // un autre client n'est pas gêné
   // Une fois une demande traitée par l'agence, le client peut en refaire une.
   const first = (await getStore().read()).reservations.find((r) => r.customer.email === 'spam@example.org')!;
-  await svc.setReservationStatus(first.id, 'refusee', 'agent@test');
+  await svc.setReservationStatus(first.id, 'annulee', 'agent@test');
   await assert.doesNotReject(ask(5, 'spam@example.org'));
   await svc.setVehiclePublished('U02', true, 'resp@test');
   // L'agence, elle, n'est jamais limitée.

@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { Empty, Field, PageHeader, Panel } from '@/components/admin';
 import { ActionForm, SubmitButton } from '@/components/forms';
 import { addBlockAction, removeBlockAction } from '../../actions';
-import { BLOCKING_STATUSES } from '@/lib/availability';
+import { holdsSlot } from '@/lib/availability';
 import { getStore } from '@/lib/db';
 import { defaultPeriod } from '@/lib/period';
 import { DAY, fmtShortDateTime, parisDayStart, parseParisInput, toParisInput } from '@/lib/time';
@@ -55,7 +55,7 @@ export default async function PlanningPage({ searchParams }: { searchParams: Pro
               ))}
             </div>
             {db.vehicles.map((v) => {
-              const res = db.reservations.filter((r) => r.vehicleId === v.id && BLOCKING_STATUSES.includes(r.status) && r.startUtc < to && r.endUtc > from);
+              const res = db.reservations.filter((r) => r.vehicleId === v.id && holdsSlot(r, now) && r.startUtc < to && r.endUtc > from);
               const blocks = db.blocks.filter((b) => b.vehicleId === v.id && b.startUtc < to && b.endUtc > from);
               return (
                 <div key={v.id} className="flex items-center border-b border-line/70">
@@ -71,7 +71,7 @@ export default async function PlanningPage({ searchParams }: { searchParams: Pro
                         style={bar(r.startUtc, r.endUtc)}
                         title={`${r.number} · ${r.customer.name} · ${fmtShortDateTime(r.startUtc)} → ${fmtShortDateTime(r.endUtc)}`}
                         className={`absolute top-1.5 h-8 overflow-hidden rounded-md px-2 text-xs leading-8 font-semibold whitespace-nowrap ${
-                          r.status === 'attente_validation' ? 'bg-amber-200 text-amber-950' : r.status === 'en_cours' ? 'bg-sky-600 text-white' : 'bg-ink text-white'
+                          r.status === 'attente_validation' || r.status === 'attente_paiement' ? 'bg-amber-200 text-amber-950' : r.status === 'en_cours' ? 'bg-sky-600 text-white' : 'bg-ink text-white'
                         }`}
                       >
                         {r.number.slice(-4)} {r.customer.name}

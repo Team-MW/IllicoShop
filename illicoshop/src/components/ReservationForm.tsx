@@ -158,16 +158,13 @@ export function ReservationForm({
           </label>
           <div className="mt-5 space-y-2.5">
             <PendingProvider pending={pending}>
-              <button type="submit" name="intent" value="pay" disabled={pending} className="btn btn-primary btn-lg w-full whitespace-normal">
-                {pending ? 'Un instant…' : `Réserver et payer ${euro(payNow)}`}
-              </button>
-              <SubmitButton className="btn btn-outline w-full whitespace-normal">Envoyer ma demande, payer plus tard</SubmitButton>
+              <SubmitButton className="btn btn-primary btn-lg w-full whitespace-normal">Réserver et payer {euro(payNow)}</SubmitButton>
             </PendingProvider>
             <FormMessage state={state} />
           </div>
           <p className="mt-3 text-xs leading-relaxed text-muted">
             {advancePercent !== null ? `Acompte de ${advancePercent} % à la réservation, le solde ensuite. ` : ''}
-            Le paiement se fait sur une page sécurisée : votre carte n’est jamais communiquée à l’agence. L’agence valide ensuite votre demande ; si elle ne peut pas l’accepter, vous êtes remboursé.
+            Le paiement valide votre réservation. Il se fait sur une page sécurisée : votre carte n’est jamais communiquée à l’agence. Si l’agence ne peut pas accepter votre demande, vous êtes remboursé.
           </p>
         </div>
       </aside>

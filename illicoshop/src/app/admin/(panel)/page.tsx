@@ -3,6 +3,7 @@ import { Badge } from '@/components/Badge';
 import { Empty, PageHeader, Panel, Stat } from '@/components/admin';
 import { paymentProviderName } from '@/lib/config';
 import { getStore } from '@/lib/db';
+import { cleanupExpired } from '@/lib/services';
 import { STATUS_LABEL, STATUS_TONE } from '@/lib/format';
 import { fmtDate, fmtTime, parisDayStart } from '@/lib/time';
 import type { Reservation } from '@/lib/types';
@@ -35,6 +36,7 @@ export default async function DashboardPage() {
   const dayEnd = parisDayStart(now, 1);
   const today = (t: number) => t >= dayStart && t < dayEnd;
   const departures = db.reservations.filter((r) => today(r.startUtc) && ['attente_validation', 'confirmee', 'en_cours'].includes(r.status)).sort((a, b) => a.startUtc - b.startUtc);
+  const unpaid = db.reservations.filter((r) => r.status === 'attente_paiement').length;
   const returns = db.reservations.filter((r) => today(r.endUtc) && ['confirmee', 'en_cours', 'terminee'].includes(r.status)).sort((a, b) => a.endUtc - b.endUtc);
   const pending = db.reservations.filter((r) => r.status === 'attente_validation').sort((a, b) => a.startUtc - b.startUtc);
   const late = db.reservations.filter((r) => r.status === 'en_cours' && r.endUtc < now);
@@ -45,7 +47,7 @@ export default async function DashboardPage() {
 
   return (
     <>
-      <PageHeader title="Tableau de bord" subtitle={fmtDate(now)}>
+      <PageHeader title="Tableau de bord" subtitle={`${fmtDate(now)}${unpaid ? ` · ${unpaid} demande${unpaid > 1 ? 's' : ''} en attente de paiement` : ''}`}>
         <Link href="/admin/reservations/nouvelle" className="btn btn-primary">
           Nouvelle réservation
         </Link>

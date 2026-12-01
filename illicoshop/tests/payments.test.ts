@@ -49,17 +49,22 @@ const fresh = async (id: string) => (await (await getStore().read())).reservatio
 test('parcours complet : réservation → paiement → caution → départ → retour → clôture', async () => {
   const res = await book();
   assert.match(res.number, /^IS-\d{4}-\d{4}$/);
-  assert.equal(res.status, 'attente_validation');
+  // Sur le site, payer est obligatoire : la demande attend le paiement, le créneau est retenu 30 minutes.
+  assert.equal(res.status, 'attente_paiement');
+  assert.ok(res.holdUntil! > Date.now() + 29 * 60_000 && res.holdUntil! <= Date.now() + svc.HOLD_MS);
   assert.equal(res.depositCents, null); // caution inconnue : jamais 0
   assert.equal(res.quote.totalCents, 16000);
-
-  await svc.setReservationStatus(res.id, 'confirmee', ACTOR);
+  await assert.rejects(svc.setReservationStatus(res.id, 'confirmee', ACTOR), /non autorisé/); // pas de confirmation sans paiement
 
   // Paiement en ligne (simulation) : rien n'est payé tant que l'événement n'est pas appliqué.
   const payUrl = await svc.startOnlinePayment(res.token);
   assert.equal(computeTotals(await fresh(res.id), (await getStore().read()).payments).paidGrossCents, 0);
+  assert.equal((await fresh(res.id)).status, 'attente_paiement');
   await svc.completeSimulation(simId(payUrl), 'success');
   await svc.completeSimulation(simId(payUrl), 'success'); // rejouer ne compte pas deux fois
+  // Payée : la demande est transmise à l'agence, qui la valide.
+  assert.equal((await fresh(res.id)).status, 'attente_validation');
+  await svc.setReservationStatus(res.id, 'confirmee', ACTOR);
   let db = (await getStore().read());
   assert.equal(computeTotals(await fresh(res.id), db.payments).dueCents, 0);
   assert.equal(db.payments.filter((p) => p.status === 'succeeded').length, 1);
@@ -137,6 +142,7 @@ test('pas de double réservation, idempotence, brouillons non réservables', asy
 
 test('TPE : paiement à rapprocher, doublon de référence refusé, carte jamais stockée', async () => {
   const res = await book();
+  await svc.setReservationStatus(res.id, 'attente_validation', ACTOR); // l'agence accepte un règlement au comptoir
   await svc.recordTpePayment(res.id, { amountCents: 6000, tpeRef: 'TK-0001', last4: '4242' }, ACTOR);
   await assert.rejects(async () => svc.recordTpePayment(res.id, { amountCents: 1000, tpeRef: 'TK-0001', last4: '' }, ACTOR), (e: unknown) => e instanceof AppError && e.status === 409);
   await assert.rejects(async () => svc.recordTpeDeposit(res.id, { amountCents: 50000, tpeRef: 'TK-0001', last4: '' }, ACTOR), /déjà enregistrée/);
@@ -221,6 +227,55 @@ test('prolongation : le prix augmente au tarif figé, la disponibilité est rev�
   await assert.rejects(svc.extendReservation({ id: next.id }, 1, ACTOR), /ne peut plus être prolongée/);
   await getStore().tx((d) => void (d.vehicles.find((v) => v.id === 'U01')!.pricePerDayCents = 8000));
   assert.ok((await getStore().read()).audit.some((a) => a.action === 'reservation.prolongation'));
+});
+
+test('paiement obligatoire : créneau retenu 30 minutes, libéré s’il n’est pas payé', async () => {
+  slot += 1;
+  const startUtc = Date.now() + 300 * DAY;
+  const ask = (email: string) => svc.createReservation({ vehicleId: 'U01', startUtc, endUtc: startUtc + DAY, optionIds: [], customer: { name: 'Client Retenue', email, phone: '06 00 00 00 00', licenseNumber: 'X12345' }, idempotencyKey: null, source: 'web', actor: 'client' });
+  const expire = (id: string, minutesAgo: number) => getStore().tx((d) => void (d.reservations.find((r) => r.id === id)!.holdUntil = Date.now() - minutesAgo * 60_000));
+
+  const a = await ask('a@example.org');
+  await assert.rejects(ask('b@example.org'), (e: unknown) => e instanceof AppError && e.status === 409); // créneau retenu pendant le paiement
+  // Délai dépassé depuis 1 minute : le créneau est de nouveau libre pour un autre client.
+  await expire(a.id, 1);
+  const b = await ask('b@example.org');
+  // Le premier client revient payer trop tard : refusé, puisque le véhicule est pris.
+  await assert.rejects(svc.startOnlinePayment(a.token), /réservé entre-temps/);
+  // Bien après le délai, la demande impayée est annulée automatiquement.
+  await expire(a.id, 45);
+  await svc.cleanupExpired();
+  assert.equal((await fresh(a.id)).status, 'annulee');
+
+  // Le second paie : sa réservation est prise en compte.
+  const urlB = await svc.startOnlinePayment(b.token);
+  await svc.completeSimulation(simId(urlB), 'success');
+  assert.equal((await fresh(b.id)).status, 'attente_validation');
+  await svc.setReservationStatus(b.id, 'annulee', ACTOR);
+
+  // Paiement confirmé après le délai alors que le créneau a été repris : annulation + alerte de remboursement.
+  const c = await ask('c@example.org');
+  const urlC = await svc.startOnlinePayment(c.token);
+  await expire(c.id, 2);
+  const d2 = await ask('d@example.org');
+  await svc.completeSimulation(simId(urlC), 'success');
+  assert.equal((await fresh(c.id)).status, 'annulee');
+  assert.ok((await getStore().read()).alerts.some((al) => al.reservationId === c.id && al.type === 'paiement_apres_annulation'));
+  await svc.setReservationStatus(d2.id, 'annulee', ACTOR);
+
+  // Mode acompte : régler l'acompte suffit à réserver. L'agence peut aussi accepter sans paiement en ligne.
+  await getStore().tx((d) => void (d.settings.paymentMode = 'acompte'));
+  const e2 = await ask('e@example.org');
+  const urlE = await svc.startOnlinePayment(e2.token);
+  await svc.completeSimulation(simId(urlE), 'success');
+  const paid = computeTotals(await fresh(e2.id), (await getStore().read()).payments);
+  assert.deepEqual([paid.paidGrossCents, paid.dueCents, (await fresh(e2.id)).status], [2400, 5600, 'attente_validation']);
+  await svc.setReservationStatus(e2.id, 'annulee', ACTOR);
+  await getStore().tx((d) => void (d.settings.paymentMode = 'integral'));
+  const f = await ask('f@example.org');
+  await svc.setReservationStatus(f.id, 'attente_validation', ACTOR);
+  assert.equal((await fresh(f.id)).holdUntil, null);
+  await svc.setReservationStatus(f.id, 'annulee', ACTOR);
 });
 
 test('paiement reçu après annulation : enregistré, avec une alerte', async () => {

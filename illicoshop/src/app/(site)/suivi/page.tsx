@@ -3,19 +3,20 @@ import { Badge } from '@/components/Badge';
 import { Icon } from '@/components/Icon';
 import { SubmitButton } from '@/components/forms';
 import { depositAction, extendAction, payAction } from '../actions';
-import { KeepLink } from '@/components/KeepLink';
 import { getConfig } from '@/lib/config';
 import { getStore } from '@/lib/db';
 import { computeTotals, currentDeposit, depositView, depositWindowOpensAt, onlinePaymentAmount } from '@/lib/finance';
 import { DEPOSIT_LABEL, DEPOSIT_TONE, METHOD_LABEL, STATUS_LABEL, STATUS_TONE, euro, euroOr } from '@/lib/format';
-import { extensionPreview, findByToken } from '@/lib/services';
-import { fmtDateTime, fmtShortDate, fmtShortDateTime } from '@/lib/time';
+import { holdsSlot } from '@/lib/availability';
+import { cleanupExpired, extensionPreview, findByToken } from '@/lib/services';
+import { fmtDateTime, fmtShortDate, fmtShortDateTime, fmtTime } from '@/lib/time';
 import type { ReservationStatus } from '@/lib/types';
 
 export const metadata: Metadata = { title: 'Suivi de réservation', robots: { index: false, follow: false } };
 
 const STATUS_HELP: Record<ReservationStatus, string> = {
-  attente_validation: 'Votre demande est bien enregistrée et le véhicule vous est réservé. L’agence la valide dans les meilleurs délais.',
+  attente_paiement: 'Votre réservation sera prise en compte dès le paiement.',
+  attente_validation: 'Votre paiement est reçu et le véhicule vous est réservé. L’agence valide votre réservation dans les meilleurs délais.',
   confirmee: 'Votre réservation est confirmée. Présentez-vous à l’agence avec votre permis et une pièce d’identité.',
   refusee: 'L’agence n’a pas pu accepter cette demande. Si un paiement a été effectué, il vous sera remboursé.',
   annulee: 'Cette réservation est annulée. Si un paiement a été effectué, il vous sera remboursé.',
@@ -26,6 +27,7 @@ const STATUS_HELP: Record<ReservationStatus, string> = {
 
 export default async function SuiviPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
+  await cleanupExpired(); // libère les créneaux restés impayés
   let db = await getStore().read();
   let res = findByToken(db, sp.token);
   if (!res && sp.token) {
@@ -69,10 +71,11 @@ export default async function SuiviPage({ searchParams }: { searchParams: Promis
   const after = (list: ReservationStatus[]) => list.includes(res.status);
   const depositNeeded = res.depositCents !== 0;
   const depositDone = view === 'authorized' || view === 'captured' || view === 'released';
+  const unpaid = res.status === 'attente_paiement';
   const steps = [
-    { label: 'Demande envoyée', done: true },
+    { label: 'Demande', done: true },
+    { label: 'Paiement', done: !unpaid && t.dueCents === 0 },
     { label: 'Validation', done: after(['confirmee', 'en_cours', 'terminee', 'cloturee']) },
-    { label: 'Paiement', done: t.dueCents === 0 },
     ...(depositNeeded ? [{ label: 'Caution', done: depositDone || after(['en_cours', 'terminee', 'cloturee']) }] : []),
     { label: 'Départ', done: after(['en_cours', 'terminee', 'cloturee']) },
     { label: 'Retour', done: after(['terminee', 'cloturee']) },
@@ -82,10 +85,14 @@ export default async function SuiviPage({ searchParams }: { searchParams: Promis
     ? STATUS_HELP[res.status]
     : res.status === 'cloturee' || res.status === 'terminee' || res.status === 'en_cours'
       ? STATUS_HELP[res.status]
-      : payAmount > 0
-        ? `Réglez ${euro(payAmount)} en ligne ci-dessous${res.status === 'attente_validation' ? ' ; l’agence valide votre demande en parallèle.' : '.'}`
-        : res.status === 'attente_validation'
-          ? 'Votre demande est enregistrée et le véhicule vous est réservé. L’agence la valide dans les meilleurs délais.'
+      : unpaid
+        ? holdsSlot(res, now)
+          ? `Réglez ${euro(payAmount)} ci-dessous pour valider votre réservation. Le véhicule vous est retenu jusqu’à ${fmtTime(res.holdUntil!)}.`
+          : `Le délai de paiement est dépassé. Réglez ${euro(payAmount)} maintenant pour réserver, si le véhicule est encore disponible.`
+        : payAmount > 0
+          ? `Réglez ${euro(payAmount)} en ligne ci-dessous.`
+          : res.status === 'attente_validation'
+            ? 'Votre paiement est reçu et le véhicule vous est réservé. L’agence valide votre réservation dans les meilleurs délais.'
           : canDeposit && now >= windowOpens
             ? 'Déposez la caution ci-dessous (empreinte bancaire, non débitée).'
             : depositNeeded && !depositDone
@@ -96,17 +103,6 @@ export default async function SuiviPage({ searchParams }: { searchParams: Promis
 
   return (
     <div className="container-page max-w-4xl pt-5 sm:pt-10">
-      {sp.nouveau && (
-        <div className="mb-6 rounded-2xl bg-lime p-5">
-          <p className="flex items-center gap-2 font-bold">
-            <Icon name="check" /> Demande envoyée !
-          </p>
-          <p className="mt-1 text-sm">
-            <strong>Conservez votre lien de suivi</strong> : il permet de payer et de suivre votre dossier, et il ne peut pas être retrouvé avec un simple numéro de réservation. Ne le partagez pas.
-          </p>
-          <KeepLink url={`${getConfig().publicUrl}/suivi?token=${res.token}`} email={res.customer.email} number={res.number} />
-        </div>
-      )}
       {sp.ok && (
         <p role="status" className="mb-6 rounded-xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900">
           {sp.ok.slice(0, 300)}
@@ -237,7 +233,7 @@ export default async function SuiviPage({ searchParams }: { searchParams: Promis
             <form action={payAction} className="mt-5">
               <input type="hidden" name="token" value={res.token} />
               <SubmitButton className="btn btn-primary btn-lg w-full">
-                <Icon name="lock" className="size-4" /> Payer {euro(payAmount)} en ligne
+                <Icon name="lock" className="size-4" /> {unpaid ? 'Payer et réserver' : 'Payer'} {euro(payAmount)} en ligne
               </SubmitButton>
               <p className="mt-2 text-xs text-muted">
                 {payAmount < t.dueCents ? `Acompte de ${db.settings.advancePercent} %, le solde sera réglé ensuite. ` : ''}

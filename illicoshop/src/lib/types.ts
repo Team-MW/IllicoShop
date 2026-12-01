@@ -74,6 +74,7 @@ export interface Settings {
 }
 
 export type ReservationStatus =
+  | 'attente_paiement'
   | 'attente_validation'
   | 'confirmee'
   | 'refusee'
@@ -153,6 +154,8 @@ export interface Reservation {
   departure: { atUtc: number; km: number; fuel: string; by: string } | null;
   return: { atUtc: number; km: number; fuel: string; notes: string; by: string } | null;
   closedAt: number | null;
+  /** Réservation en attente de paiement : le créneau est retenu jusqu'à cet instant, puis se libère. */
+  holdUntil?: number | null;
   documents?: CustomerDocument[];
   contract?: { signedAt: number | null; signedBy: string | null };
   history: { at: number; status: ReservationStatus; by: string; note: string | null }[];

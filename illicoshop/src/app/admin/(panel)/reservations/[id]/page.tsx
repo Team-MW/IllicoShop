@@ -10,13 +10,14 @@ import { getConfig } from '@/lib/config';
 import { getStore } from '@/lib/db';
 import { computeTotals, currentDeposit, departureBlockers, depositView, depositWindowOpensAt, isDepositActive } from '@/lib/finance';
 import { DEPOSIT_LABEL, DEPOSIT_TONE, METHOD_LABEL, PAYMENT_STATUS_LABEL, STATUS_LABEL, STATUS_TONE, euro, euroOr, eurosInput } from '@/lib/format';
-import { DOCUMENT_KINDS, allowedTransitions, extensionPreview } from '@/lib/services';
+import { DOCUMENT_KINDS, allowedTransitions, cleanupExpired, extensionPreview } from '@/lib/services';
 import { fmtDateTime, fmtShortDateTime } from '@/lib/time';
 
 export const metadata: Metadata = { title: 'Réservation' };
 
 const Id = ({ id }: { id: string }) => <input type="hidden" name="id" value={id} />;
 const TRANSITION_LABEL: Record<string, [string, string]> = {
+  attente_validation: ['Accepter sans paiement en ligne', 'btn btn-outline btn-sm'],
   confirmee: ['Valider', 'btn btn-primary btn-sm'],
   refusee: ['Refuser', 'btn btn-danger btn-sm'],
   annulee: ['Annuler', 'btn btn-danger btn-sm'],
@@ -25,6 +26,7 @@ const TRANSITION_LABEL: Record<string, [string, string]> = {
 export default async function ReservationDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser('agent');
   const { id } = await params;
+  await cleanupExpired();
   let db = await getStore().read();
   let res = db.reservations.find((r) => r.id === id);
   if (!res) {
@@ -126,7 +128,7 @@ export default async function ReservationDetailPage({ params }: { params: Promis
                   <ActionForm key={to} action={A.setStatusAction} className="space-y-2">
                     <Id id={res.id} />
                     <input type="hidden" name="to" value={to} />
-                    <SubmitButton className={TRANSITION_LABEL[to][1]} confirm={to === 'confirmee' ? undefined : `${TRANSITION_LABEL[to][0]} cette réservation ?`}>
+                    <SubmitButton className={TRANSITION_LABEL[to][1]} confirm={to === 'confirmee' ? undefined : to === 'attente_validation' ? 'Accepter cette demande sans attendre le paiement en ligne ? Le règlement devra être fait à l’agence.' : `${TRANSITION_LABEL[to][0]} cette réservation ?`}>
                       {TRANSITION_LABEL[to][0]}
                     </SubmitButton>
                   </ActionForm>
@@ -399,7 +401,7 @@ export default async function ReservationDetailPage({ params }: { params: Promis
                 </ActionForm>
               )
             ) : (
-              <Empty>{res.status === 'attente_validation' ? 'Validez d’abord la réservation.' : 'Sans objet.'}</Empty>
+              <Empty>{res.status === 'attente_validation' ? 'Validez d’abord la réservation.' : res.status === 'attente_paiement' ? 'En attente du paiement du client.' : 'Sans objet.'}</Empty>
             )}
           </div>
 

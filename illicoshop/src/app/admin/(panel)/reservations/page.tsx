@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { Badge } from '@/components/Badge';
 import { Empty, PageHeader, Panel } from '@/components/admin';
 import { getStore } from '@/lib/db';
+import { cleanupExpired } from '@/lib/services';
 import { computeTotals } from '@/lib/finance';
 import { STATUS_LABEL, STATUS_TONE, euro } from '@/lib/format';
 import { fmtShortDateTime } from '@/lib/time';
