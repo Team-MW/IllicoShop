@@ -45,10 +45,10 @@ export function SubmitButton({ children, className = 'btn btn-dark', confirm }: 
   );
 }
 
-export function FormMessage({ state }: { state: ActionState }) {
+export function FormMessage({ state, toast = false }: { state: ActionState; toast?: boolean }) {
   if (!state.message) return null;
   return (
-    <p role={state.ok ? 'status' : 'alert'} className={`rounded-xl px-3.5 py-2.5 text-sm font-medium print:hidden ${state.ok ? 'bg-emerald-50 text-emerald-900' : 'bg-red-50 text-red-800'}`}>
+    <p key={state.ts} role={state.ok ? 'status' : 'alert'} className={`${toast ? 'fixed inset-x-4 bottom-4 z-[80] mx-auto max-w-xl shadow-lg ring-1 ring-ink/10 ' : ''}rounded-xl px-3.5 py-2.5 text-sm font-medium print:hidden ${state.ok ? 'bg-emerald-50 text-emerald-900' : 'bg-red-50 text-red-800'}`}>
       {state.message}
     </p>
   );
@@ -60,11 +60,14 @@ export function ActionForm({
   children,
   className = 'space-y-3',
   resetOnSuccess = false,
+  toast = false,
 }: {
   action: (prev: ActionState, fd: FormData) => Promise<ActionState>;
   children: React.ReactNode;
   className?: string;
   resetOnSuccess?: boolean;
+  /** Message affiché en surimpression en bas de l'écran (formulaires longs, où la fin du formulaire n'est pas visible). */
+  toast?: boolean;
 }) {
   const [state, formAction, pending] = useActionState(action, IDLE);
   const onSubmit = useKeepValuesSubmit(formAction);
@@ -75,7 +78,7 @@ export function ActionForm({
   return (
     <form ref={ref} action={formAction} onSubmit={onSubmit} className={className}>
       <PendingProvider pending={pending}>{children}</PendingProvider>
-      <FormMessage state={state} />
+      <FormMessage state={state} toast={toast} />
     </form>
   );
 }

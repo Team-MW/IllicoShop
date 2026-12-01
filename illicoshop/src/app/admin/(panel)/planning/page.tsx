@@ -6,7 +6,7 @@ import { addBlockAction, removeBlockAction } from '../../actions';
 import { holdsSlot } from '@/lib/availability';
 import { getStore } from '@/lib/db';
 import { defaultPeriod } from '@/lib/period';
-import { fmtShortDateTime, parisDayStart, parseParisInput, toParisInput } from '@/lib/time';
+import { addParisDays, fmtShortDateTime, parisDayStart, parseParisInput, toParisInput } from '@/lib/time';
 
 export const metadata: Metadata = { title: 'Planning' };
 
@@ -70,7 +70,7 @@ export default async function PlanningPage({ searchParams }: { searchParams: Pro
   const shown = db.reservations.filter((r) => holdsSlot(r, now) || r.status === 'terminee' || r.status === 'cloturee');
   const live = shown.filter((r) => holdsSlot(r, now));
   const fleet = db.vehicles.filter((v) => v.confirmed);
-  const busyNow = (id: string) => live.some((r) => r.vehicleId === id && r.startUtc <= now && r.endUtc > now) || db.blocks.some((b) => b.vehicleId === id && b.startUtc <= now && b.endUtc > now);
+  const busyNow = (id: string) => live.some((r) => r.vehicleId === id && ((r.startUtc <= now && r.endUtc > now) || (r.status === 'en_cours' && !r.return))) || db.blocks.some((b) => b.vehicleId === id && b.startUtc <= now && b.endUtc > now);
   const tomorrow = parisDayStart(now, 1);
   const firm = live.filter((r) => r.status !== 'attente_paiement');
   const departuresToday = firm.filter((r) => r.startUtc >= today && r.startUtc < tomorrow && !r.departure).length;
@@ -98,6 +98,8 @@ export default async function PlanningPage({ searchParams }: { searchParams: Pro
     else acc.push({ label, count: 1 });
     return acc;
   }, []);
+  // Case d'aujourd'hui : départ à la prochaine demi-heure (un départ à 9 h serait déjà passé l'après-midi).
+  const todaySlot = toParisInput(Math.ceil(now / 1_800_000) * 1_800_000);
   const nowPct = now >= from && now < to ? ((now - from) / span) * 100 : null;
 
   return (
@@ -199,7 +201,7 @@ export default async function PlanningPage({ searchParams }: { searchParams: Pro
                           <Link
                             key={d}
                             prefetch={false}
-                            href={`/admin/reservations/nouvelle?vehicule=${v.id}&debut=${isoDay(d + HALF_DAY)}T09:00&fin=${isoDay(parisDayStart(d + HALF_DAY, 1) + HALF_DAY)}T09:00`}
+                            href={`/admin/reservations/nouvelle?vehicule=${v.id}&debut=${d === today ? todaySlot : `${isoDay(d + HALF_DAY)}T09:00`}&fin=${d === today ? toParisInput(addParisDays(parseParisInput(todaySlot)!, 1)) : `${isoDay(parisDayStart(d + HALF_DAY, 1) + HALF_DAY)}T09:00`}`}
                             aria-label={`Nouvelle réservation ${v.id} le ${rangeFmt.format(new Date(d + HALF_DAY))}`}
                             title="Nouvelle réservation ce jour-là"
                             className={`${cls} flex items-center justify-center text-lg font-bold text-transparent transition hover:bg-lime/40 hover:text-ink focus-visible:bg-lime/40 focus-visible:text-ink`}
@@ -262,7 +264,7 @@ export default async function PlanningPage({ searchParams }: { searchParams: Pro
                 <ul className="divide-y divide-line/70 rounded-xl border border-line">
                   {list.map((m) => (
                     <li key={m.r.id + m.kind}>
-                      <Link href={`/admin/reservations/${m.r.id}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5 text-sm transition hover:bg-paper sm:px-4">
+                      <Link href={`/admin/reservations/${m.r.id}${m.kind === 'depart' && m.r.status === 'confirmee' ? '/depart' : m.kind === 'retour' && m.r.status === 'en_cours' ? '/retour' : ''}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5 text-sm transition hover:bg-paper sm:px-4">
                         <span className="w-24 shrink-0 font-mono text-xs font-bold sm:w-28">{day === 'En retard' ? fmtShortDateTime(m.at).slice(0, 5) + ' ' + fmtShortDateTime(m.at).slice(-5) : fmtShortDateTime(m.at).slice(-5)}</span>
                         <span className={`w-16 shrink-0 rounded-md px-2 py-0.5 text-center text-xs font-bold ${m.kind === 'depart' ? 'bg-lime text-ink' : 'bg-ink text-white'}`}>{m.kind === 'depart' ? 'Départ' : 'Retour'}</span>
                         <span className="order-last min-w-0 basis-full sm:order-none sm:flex-1 sm:basis-0 sm:truncate">

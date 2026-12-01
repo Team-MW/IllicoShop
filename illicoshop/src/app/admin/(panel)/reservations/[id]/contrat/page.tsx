@@ -9,12 +9,17 @@ import { saveContractAction } from '../../../../actions';
 import { requireUser } from '@/lib/auth';
 import { getStore } from '@/lib/db';
 import { computeTotals } from '@/lib/finance';
+import { CLEANLINESS, EQUIPMENT, FUEL_LEVELS, boxKey } from '@/lib/contract';
 import { CATEGORY_LABEL, euro } from '@/lib/format';
 import { fmtDateTime, fmtShortDate, fmtShortDateTime } from '@/lib/time';
 
 export const metadata: Metadata = { title: 'Contrat de location' };
 
 type Saved = Record<string, string>;
+/** Marqueur interne (jamais enregistré) : le contrat est signé, les champs d'avant le retour sont figés. */
+const LOCK = '__signe';
+/** Marqueur interne : le véhicule est parti, l'état des lieux de départ est figé. */
+const GONE = '__parti';
 
 /**
  * Valeur connue du dossier, ou champ à remplir à l'écran (ou à la main une fois imprimé) : rien n'est inventé sur un contrat.
@@ -22,8 +27,11 @@ type Saved = Record<string, string>;
  */
 function Fill({ value, wide = false, narrow = false, name, saved, placeholder }: { value?: string | number | null; wide?: boolean; narrow?: boolean; name?: string; saved?: Saved; placeholder?: string }) {
   if (value !== null && value !== undefined && value !== '') return <strong className="font-semibold">{value}</strong>;
-  const width = wide ? 'w-56' : narrow ? 'w-20' : 'w-36';
-  if (!name) return <span className={`inline-block border-b border-dotted border-ink/60 align-baseline ${width} max-w-full`}>&nbsp;</span>;
+  const width = wide ? 'min-w-56' : narrow ? 'min-w-20' : 'min-w-36';
+  // Une valeur déjà saisie sur un contrat signé ne se modifie plus (sauf l'état des lieux de retour et le décompte).
+  const locked = !!name && (/^(ret_|dc_)/.test(name) ? false : /^dep_/.test(name) ? !!saved?.[GONE] : !!saved?.[LOCK]);
+  if (locked && saved?.[name!]) return <strong className="font-semibold">{saved[name!]}</strong>;
+  if (!name || locked) return <span className={`inline-block border-b border-dotted border-ink/60 align-baseline ${width} max-w-full`}>&nbsp;</span>;
   return (
     <input
       name={`f.${name}`}
@@ -32,12 +40,12 @@ function Fill({ value, wide = false, narrow = false, name, saved, placeholder }:
       placeholder={placeholder}
       aria-label={placeholder ?? name.replace(/_/g, ' ')}
       autoComplete="off"
+      maxLength={200}
       className={`contract-input ${width}`}
     />
   );
 }
 
-const slug = (label: string) => label.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_|_$/g, '').toLowerCase().slice(0, 30);
 
 const frDate = (iso?: string) => (iso && /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso.split('-').reverse().join('/') : null);
 
@@ -64,10 +72,13 @@ function Article({ n, title, children }: { n: number; title: string; children: R
 const MEANS: Record<string, string> = { stripe: 'Carte en ligne', simulation: 'Paiement de démonstration', tpe: 'Carte à l’agence', manuel: 'Règlement à l’agence' };
 
 function Box({ label, group, saved }: { label: string; group: string; saved: Saved }) {
-  const name = `cb_${group}_${slug(label)}`;
+  const name = boxKey(group, label);
+  const locked = group.startsWith('ret') ? false : !!saved[GONE];
   return (
-    <label className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap">
-      <input type="checkbox" name={`f.${name}`} value="1" defaultChecked={saved[name] === '1'} className="contract-check" />
+    <label className={`inline-flex items-center gap-1.5 whitespace-nowrap ${locked ? '' : 'cursor-pointer'}`}>
+      {/* « p » signale au serveur que la case était affichée : décochée, elle doit donc être effacée. */}
+      {!locked && <input type="hidden" name="p" value={name} />}
+      <input type="checkbox" data-k={name} name={locked ? undefined : `f.${name}`} value="1" defaultChecked={saved[name] === '1'} disabled={locked} className="contract-check" />
       {label}
     </label>
   );
@@ -139,23 +150,25 @@ function Inspection({ title, k, saved, at, km, fuel, notes }: { title: string; k
         <Row label="Date et heure"><Fill value={at ? fmtShortDateTime(at) : null} name={`${k}_date`} saved={saved} placeholder="jj/mm/aaaa hh:mm" /></Row>
         <Row label="Kilométrage"><Fill value={km ?? null} narrow name={`${k}_km`} saved={saved} /> km</Row>
         <Row label="Carburant">
-          {fuel ? <Fill value={fuel} /> : <span className="flex flex-wrap gap-x-3 gap-y-1">{['Plein', '3/4', '1/2', '1/4', 'Réserve'].map((l) => <Box key={l} label={l} group={`${k}_carb`} saved={saved} />)}</span>}
+          {fuel ? <Fill value={fuel} /> : <span className="flex flex-wrap gap-x-3 gap-y-1">{FUEL_LEVELS.map((l) => <Box key={l} label={l} group={`${k}_carb`} saved={saved} />)}</span>}
         </Row>
-        <Row label="Propreté"><span className="flex flex-wrap gap-x-3 gap-y-1"><Box label="Intérieur propre" group={k} saved={saved} /><Box label="Extérieur propre" group={k} saved={saved} /></span></Row>
+        <Row label="Propreté"><span className="flex flex-wrap gap-x-3 gap-y-1">{CLEANLINESS.map((l) => <Box key={l} label={l} group={k} saved={saved} />)}</span></Row>
       </dl>
       <p className="mt-2 text-ink/60">Équipements et documents présents :</p>
       <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
-        {['Clés', 'Carte grise', 'Attestation d’assurance', 'Constat amiable', 'Gilet et triangle', 'Roue de secours ou kit', 'Sangles'].map((l) => <Box key={l} label={l} group={`${k}_eq`} saved={saved} />)}
+        {EQUIPMENT.map((l) => <Box key={l} label={l} group={`${k}_eq`} saved={saved} />)}
       </p>
       <p className="mt-2 text-ink/60">Dommages relevés (à reporter sur le schéma) et observations :</p>
       {notes ? (
         <p className="mt-1 whitespace-pre-line">{notes}</p>
+      ) : saved[GONE] && k === 'dep' ? (
+        <p className="mt-1 min-h-12 font-semibold whitespace-pre-line">{saved.dep_obs}</p>
       ) : (
         <textarea name={`f.${k}_obs`} defaultValue={saved[`${k}_obs`] ?? ''} rows={3} maxLength={1000} aria-label={`Observations ${title.toLowerCase()}`} className="contract-area mt-1" />
       )}
       <div className="mt-3 grid grid-cols-2 gap-3">
-        <SignaturePad name={`f.sig_${k}_loueur`} label="Le loueur" initial={saved[`sig_${k}_loueur`]} />
-        <SignaturePad name={`f.sig_${k}_locataire`} label="Le locataire" initial={saved[`sig_${k}_locataire`]} />
+        <SignaturePad name={`f.sig_${k}_loueur`} label="Le loueur" initial={saved[`sig_${k}_loueur`]} locked={!!saved[GONE] && k === 'dep'} />
+        <SignaturePad name={`f.sig_${k}_locataire`} label="Le locataire" initial={saved[`sig_${k}_locataire`]} locked={!!saved[GONE] && k === 'dep'} />
       </div>
     </Block>
   );
@@ -172,7 +185,8 @@ export default async function ContractPage({ params }: { params: Promise<{ id: s
   const vehicle = db.vehicles.find((v) => v.id === res.vehicleId);
   const t = computeTotals(res, db.payments);
   const q = res.quote;
-  const saved: Saved = res.contract?.fields ?? {};
+  const signed = !!res.contract?.signedAt;
+  const saved: Saved = { ...(res.contract?.fields ?? {}), ...(signed ? { [LOCK]: '1' } : {}), ...(res.departure ? { [GONE]: '1' } : {}) };
   const paid = db.payments.filter((p) => p.reservationId === res.id && p.status === 'succeeded').sort((x, y) => x.createdAt - y.createdAt);
   const deposit = db.deposits.filter((d) => d.reservationId === res.id && ['authorized', 'captured'].includes(d.status)).at(-1);
 
@@ -190,8 +204,9 @@ export default async function ContractPage({ params }: { params: Promise<{ id: s
   if (!db.settings.contractTerms) missing.push('conditions particulières (assurance, franchise, annulation…)');
 
   return (
-    <ActionForm action={saveContractAction} className="">
+    <ActionForm action={saveContractAction} className="" toast>
       <input type="hidden" name="id" value={res.id} />
+      <input type="hidden" name="rev" value={res.contract?.filledAt ?? 0} />
       <div className="mb-6 space-y-4 print:hidden">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -218,6 +233,11 @@ export default async function ContractPage({ params }: { params: Promise<{ id: s
           )}
           {res.contract?.signedAt && <span className="ml-2 rounded-full bg-ink px-3 py-1 font-semibold text-white">Signé le {fmtShortDate(res.contract.signedAt)}</span>}
         </p>
+        {signed && (
+          <p className="rounded-xl border border-line bg-white px-4 py-3 text-sm">
+            <strong>Contrat signé : il est figé.</strong> Seuls l’état des lieux (celui de départ jusqu’au départ du véhicule, puis celui de retour) et le décompte restent modifiables. Pour corriger autre chose, annulez d’abord la signature depuis la fiche de la réservation ; les deux parties devront signer à nouveau.
+          </p>
+        )}
         {missing.length > 0 && (
           <p className="rounded-xl border border-line bg-white px-4 py-3 text-sm">
             <strong>Informations manquantes</strong> dans le dossier ou les paramètres (à compléter là-bas, ou directement sur le contrat ci-dessous) : {missing.join(' · ')}.
@@ -244,7 +264,7 @@ export default async function ContractPage({ params }: { params: Promise<{ id: s
             <p>
               N° <strong>{res.number}</strong>
             </p>
-            <p className="text-ink/70">Établi le {fmtShortDate(Date.now())}</p>
+            <p className="text-ink/70">Établi le {fmtShortDate(res.contract?.signedAt ?? Date.now())}</p>
           </div>
         </header>
 
@@ -378,8 +398,8 @@ export default async function ContractPage({ params }: { params: Promise<{ id: s
             Fait à {a.city}, le <Fill name="fait_le" saved={saved} placeholder="jj/mm/aaaa" />, en deux exemplaires.
           </p>
           <div className="mt-3 grid grid-cols-2 gap-3 sm:gap-6">
-            <SignaturePad name="f.sig_loueur" label="Le loueur" hint="Signature précédée de la mention « Lu et approuvé »" initial={saved.sig_loueur} />
-            <SignaturePad name="f.sig_locataire" label="Le locataire" hint="Signature précédée de la mention « Lu et approuvé »" initial={saved.sig_locataire} />
+            <SignaturePad name="f.sig_loueur" label="Le loueur" hint="Signature précédée de la mention « Lu et approuvé »" initial={saved.sig_loueur} locked={signed} />
+            <SignaturePad name="f.sig_locataire" label="Le locataire" hint="Signature précédée de la mention « Lu et approuvé »" initial={saved.sig_locataire} locked={signed} />
           </div>
         </section>
 

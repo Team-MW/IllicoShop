@@ -65,6 +65,24 @@ export default async function ReservationDetailPage({ params, searchParams }: { 
         <Badge tone={STATUS_TONE[res.status]}>{STATUS_LABEL[res.status]}</Badge>
       </PageHeader>
 
+      {/* Action du moment, en premier : le vendeur ouvre la réservation et lance le départ ou le retour d'un geste. */}
+      {((res.status === 'confirmee' && !res.departure) || (res.status === 'en_cours' && !res.return)) && (
+        <Link
+          href={`/admin/reservations/${res.id}/${res.status === 'confirmee' ? 'depart' : 'retour'}`}
+          className="mb-4 flex items-center justify-between gap-4 rounded-2xl bg-ink px-5 py-4 text-white transition hover:bg-ink-soft sm:px-6"
+        >
+          <span className="min-w-0">
+            <span className="block font-display text-xl font-extrabold sm:text-2xl">{res.status === 'confirmee' ? 'Démarrer le départ' : 'Démarrer le retour'}</span>
+            <span className="block text-sm text-white/70">
+              {res.status === 'confirmee' ? 'Papiers, kilométrage, tour du véhicule face par face, signatures.' : 'Kilométrage, carburant, tour du véhicule, décompte, signatures.'}
+            </span>
+          </span>
+          <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-lime text-2xl font-bold text-ink" aria-hidden="true">
+            →
+          </span>
+        </Link>
+      )}
+
       {warning && (
         <p role="alert" className="mb-4 rounded-2xl border border-amber-300 bg-amber-50 px-5 py-4 text-sm font-medium text-amber-950">
           {warning.slice(0, 300)}
@@ -414,7 +432,12 @@ export default async function ReservationDetailPage({ params, searchParams }: { 
                 {fmtShortDateTime(res.departure.atUtc)} · {res.departure.km} km · carburant : {res.departure.fuel} <span className="text-muted">({res.departure.by})</span>
               </p>
             ) : res.status === 'confirmee' ? (
-              blockers.length ? (
+              <>
+              <Link href={`/admin/reservations/${res.id}/depart`} className="btn btn-primary btn-lg mb-3 w-full sm:w-auto">
+                Faire le départ étape par étape
+              </Link>
+              <p className="mb-3 text-xs text-muted">Sur téléphone, à côté du véhicule : papiers, kilométrage, carburant, état, photos et signatures.</p>
+              {blockers.length ? (
                 <div className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-900">
                   <p className="font-semibold">Départ bloqué :</p>
                   <ul className="mt-1 list-disc pl-5">
@@ -432,7 +455,8 @@ export default async function ReservationDetailPage({ params, searchParams }: { 
                     <SubmitButton className="btn btn-primary btn-sm">Remettre les clés</SubmitButton>
                   </div>
                 </ActionForm>
-              )
+              )}
+              </>
             ) : (
               <Empty>{res.status === 'attente_validation' ? 'Validez d’abord la réservation.' : res.status === 'attente_paiement' ? 'En attente du paiement du client.' : 'Sans objet.'}</Empty>
             )}
@@ -452,6 +476,11 @@ export default async function ReservationDetailPage({ params, searchParams }: { 
                   )}
                 </p>
               ) : (
+                <>
+                <Link href={`/admin/reservations/${res.id}/retour`} className="btn btn-primary btn-lg mb-3 w-full sm:w-auto">
+                  Faire le retour étape par étape
+                </Link>
+                <p className="mb-3 text-xs text-muted">Ou saisie rapide ci-dessous, sans état des lieux détaillé.</p>
                 <ActionForm action={A.returnAction} className="grid gap-3 sm:grid-cols-2">
                   <Id id={res.id} />
                   <Field label="Kilométrage au retour" name="km" required inputMode="numeric" />
@@ -461,6 +490,7 @@ export default async function ReservationDetailPage({ params, searchParams }: { 
                     <SubmitButton className="btn btn-primary btn-sm">Enregistrer le retour</SubmitButton>
                   </div>
                 </ActionForm>
+                </>
               )}
             </div>
           )}

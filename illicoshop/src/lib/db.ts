@@ -82,8 +82,9 @@ function applyDefaultPrices(db: Db, fresh: Db): void {
  * Version 5 : tarifs alignés sur les concurrents, moins 10 €.
  * Seuls les prix restés à l'ancien tarif par défaut sont remplacés : un prix saisi par l'agence est conservé.
  */
-function alignPricesOnMarket(db: Db): void {
+function alignPricesOnMarket(db: Db, fresh: Db): void {
   for (const v of db.vehicles) {
+    if (fresh.vehicles.find((x) => x.id === v.id)?.name !== v.name) continue; // véhicule renommé ou remplacé par l'agence : on n'y touche pas
     if (v.pricePerDayCents !== null && v.pricePerDayCents === PREVIOUS_DEFAULT_PRICES[v.id] && DEFAULT_PRICES[v.id]) v.pricePerDayCents = DEFAULT_PRICES[v.id];
   }
 }
@@ -96,7 +97,7 @@ function migrate(db: Db): Db {
   if ((db.version ?? 1) < 2) addRealFleet(merged, fresh);
   if ((db.version ?? 1) < 3) unpublishPhotolessBoxTruck(merged);
   if ((db.version ?? 1) < 4) applyDefaultPrices(merged, fresh);
-  if ((db.version ?? 1) < 5) alignPricesOnMarket(merged);
+  if ((db.version ?? 1) < 5) alignPricesOnMarket(merged, fresh);
   merged.version = DB_VERSION;
   return merged;
 }

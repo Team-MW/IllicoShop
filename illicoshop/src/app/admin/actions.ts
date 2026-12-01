@@ -259,8 +259,44 @@ export async function saveContractAction(_p: ActionState, fd: FormData) {
   return run('agent', async (u) => {
     const fields: Record<string, string> = {};
     for (const [k, v] of fd.entries()) if (k.startsWith('f.') && typeof v === 'string') fields[k.slice(2)] = v;
-    const { signed } = await svc.saveContractFields(str(fd, 'id'), fields, u.email);
+    const present = fd.getAll('p').filter((v): v is string => typeof v === 'string');
+    const rev = Number(str(fd, 'rev')) || 0;
+    const { signed } = await svc.saveContractFields(str(fd, 'id'), fields, u.email, { present, rev });
     return signed ? 'Contrat enregistré et signé.' : 'Contrat enregistré. Il sera marqué comme signé quand le loueur et le locataire auront signé tous les deux.';
+  });
+}
+
+/**
+ * Parcours départ / retour sur téléphone : enregistre l'état des lieux dans le contrat, les contrôles du dossier,
+ * puis le départ (ou le retour) lui-même. Les photos sont rangées dans les pièces du dossier.
+ */
+export async function handoverAction(_p: ActionState, fd: FormData) {
+  return run('agent', async (u) => {
+    const id = str(fd, 'id');
+    const mode = str(fd, 'mode') === 'retour' ? 'retour' : 'depart';
+    const fields: Record<string, string> = {};
+    for (const [k, v] of fd.entries()) if (k.startsWith('f.') && typeof v === 'string') fields[k.slice(2)] = v;
+    const present = fd.getAll('p').filter((v): v is string => typeof v === 'string');
+    const km = required(parseIntOrNull(fd.get('km'), 'Kilométrage'), 'Kilométrage');
+    const fuel = str(fd, 'fuel');
+    if (mode === 'depart') await svc.updateDossier(id, { licenseChecked: on(fd, 'licenseChecked'), idChecked: on(fd, 'idChecked') }, u.email);
+    // L'état des lieux est enregistré d'abord : si le départ est refusé (paiement, caution…), la saisie n'est pas perdue.
+    await svc.saveContractFields(id, fields, u.email, { present });
+    if (mode === 'depart') await svc.recordDeparture(id, { km, fuel }, u.email);
+    else await svc.recordReturn(id, { km, fuel, notes: fields.ret_obs ?? '' }, u.email);
+    // Photos : rangées dans les pièces du dossier. Un échec ici n'annule pas le départ déjà enregistré.
+    let failed = 0;
+    const photos = fd.getAll('photos').filter((f): f is File => f instanceof File && f.size > 0).slice(0, 10);
+    for (const [i, file] of photos.entries()) {
+      try {
+        await svc.addDocument(id, { kind: 'autre', name: `${mode === 'depart' ? 'Départ' : 'Retour'} - ${file.name.replace(/\.jpg$/i, '').slice(0, 40) || `photo ${i + 1}`}.jpg`, bytes: new Uint8Array(await file.arrayBuffer()) }, u.email);
+      } catch {
+        failed++;
+      }
+    }
+    // Écran de confirmation : affiché par la page elle-même, une fois le départ (ou le retour) enregistré.
+    revalidatePath('/admin', 'layout');
+    redirect(`/admin/reservations/${id}/${mode}?ok=1${failed ? `&photos=${failed}` : ''}`);
   });
 }
 

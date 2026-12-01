@@ -111,10 +111,19 @@
   }
 }
 
+/* Parcours départ / retour sur téléphone : l'en-tête de l'espace agence défile avec la page, pour laisser toute la hauteur à l'étape en cours. */
+@media (max-width: 1023px) {
+  div:has(> div .handover) > aside {
+    position: static;
+  }
+}
+
 /* Contrat rempli à l'écran : les champs ressemblent aux lignes pointillées du papier. */
 .contract-input {
   display: inline-block;
   max-width: 100%;
+  /* Le champ s'élargit avec le texte saisi : rien n'est coupé à l'impression. */
+  field-sizing: content;
   border: 0;
   border-bottom: 1px dotted rgb(12 18 34 / 0.6);
   background: rgb(212 245 60 / 0.14);
@@ -138,6 +147,8 @@
   display: block;
   width: 100%;
   resize: none;
+  field-sizing: content;
+  min-height: 5.1em;
   border: 0;
   font: inherit;
   font-weight: 600;

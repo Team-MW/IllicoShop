@@ -88,14 +88,28 @@ test('contrat rempli à l’écran : champs, cases et signatures enregistrés, s
   assert.equal((await read()).fields!.immat, 'AB-123-CD');
   // Une signature qui n'est pas un simple tracé est refusée (pas de balise ni de script dans le contrat).
   await assert.rejects(svc.saveContractFields(res.id, { sig_locataire: 'M0 0 L1 1"/><script>' }, 'agent@test'), /Signature illisible/);
-  // Les deux signatures : le contrat est marqué signé. Une case décochée disparaît (le formulaire renvoie tout).
-  const both = await svc.saveContractFields(res.id, { immat: 'AB-123-CD', sig_loueur: 'M1 1 L2 2 ', sig_locataire: 'M3 3 L4 4 ', dep_obs: 'x'.repeat(1500) }, 'agent@test');
+  // Un onglet resté ouvert sur une ancienne version ne peut pas écraser la plus récente.
+  await assert.rejects(svc.saveContractFields(res.id, { immat: 'ZZ-999-ZZ' }, 'agent@test', { rev: 1 }), /modifié depuis/);
+  // Les deux signatures : le contrat est marqué signé. Une case affichée mais décochée disparaît ; un champ non affiché est conservé.
+  const rev = (await read()).filledAt;
+  const both = await svc.saveContractFields(res.id, { sig_locataire: 'M3 3 L4 4 ', dep_obs: 'x'.repeat(1500) }, 'agent@test', { present: ['cb_dep_eq_cles'], rev });
   assert.equal(both.signed, true);
-  const c = await read();
+  let c = await read();
   assert.equal(c.signedBy, 'agent@test');
   assert.equal(c.filledBy, 'agent@test');
   assert.equal(c.fields!.cb_dep_eq_cles, undefined);
+  assert.equal(c.fields!.immat, 'AB-123-CD');
+  assert.equal(c.fields!.sig_loueur, 'M10.0 20.0 L30.5 40.0');
   assert.equal(c.fields!.dep_obs.length, 1000);
+  // Contrat signé : il est figé, sauf l'état des lieux de retour et le décompte.
+  await svc.saveContractFields(res.id, { immat: 'ZZ-999-ZZ', sig_locataire: '', caution: '1', ret_km: '45300', dc_total: '12' }, 'agent@test');
+  c = await read();
+  assert.deepEqual([c.fields!.immat, c.fields!.caution, c.fields!.ret_km, c.fields!.dc_total, !!c.fields!.sig_locataire, !!c.signedAt], ['AB-123-CD', undefined, '45300', '12', true, true]);
+  // Signature annulée : les deux signatures sont effacées, le prochain enregistrement ne re-signe donc pas tout seul.
+  await svc.setContractSigned(res.id, false, 'agent@test');
+  const again = await svc.saveContractFields(res.id, { immat: 'ZZ-999-ZZ' }, 'agent@test');
+  c = await read();
+  assert.deepEqual([again.signed, c.fields!.sig_loueur, c.fields!.sig_locataire, c.fields!.immat, c.fields!.ret_km], [false, undefined, undefined, 'ZZ-999-ZZ', '45300']);
 });
 
 test('garde-fous : pas plus de 3 demandes en attente par adresse e-mail', async () => {
