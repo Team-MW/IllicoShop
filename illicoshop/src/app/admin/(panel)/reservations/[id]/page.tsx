@@ -23,9 +23,10 @@ const TRANSITION_LABEL: Record<string, [string, string]> = {
   annulee: ['Annuler', 'btn btn-danger btn-sm'],
 };
 
-export default async function ReservationDetailPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ReservationDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const user = await requireUser('agent');
   const { id } = await params;
+  const warning = (await searchParams).avertissement;
   await cleanupExpired();
   let db = await getStore().read();
   let res = db.reservations.find((r) => r.id === id);
@@ -64,6 +65,16 @@ export default async function ReservationDetailPage({ params }: { params: Promis
         <Badge tone={STATUS_TONE[res.status]}>{STATUS_LABEL[res.status]}</Badge>
       </PageHeader>
 
+      {warning && (
+        <p role="alert" className="mb-4 rounded-2xl border border-amber-300 bg-amber-50 px-5 py-4 text-sm font-medium text-amber-950">
+          {warning.slice(0, 300)}
+        </p>
+      )}
+      {res.internalNote && (
+        <p className="mb-4 rounded-2xl border border-line bg-white px-5 py-4 text-sm">
+          <strong>Note interne :</strong> {res.internalNote}
+        </p>
+      )}
       {alerts.map((a) => (
         <div key={a.id} className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm font-medium text-red-900">
           {a.message}
@@ -220,6 +231,28 @@ export default async function ReservationDetailPage({ params }: { params: Promis
                   <Field label="Montant (€)" name="amount" defaultValue={eurosInput(t.dueCents)} required inputMode="decimal" />
                   <Field label="Référence du ticket" name="tpeRef" required />
                   <Field label="4 derniers chiffres" name="last4" maxLength={4} inputMode="numeric" pattern="\d{4}" hint="Jamais le numéro complet." />
+                  <div className="sm:col-span-3">
+                    <SubmitButton className="btn btn-dark btn-sm">Enregistrer le paiement</SubmitButton>
+                  </div>
+                </ActionForm>
+              </Details>
+            )}
+            {t.dueCents > 0 && !['refusee', 'annulee', 'cloturee'].includes(res.status) && (
+              <Details summary="Enregistrer un paiement en espèces, chèque ou virement">
+                <ActionForm action={A.manualPaymentAction} className="grid gap-3 sm:grid-cols-3" resetOnSuccess>
+                  <Id id={res.id} />
+                  <Field label="Montant (€)" name="amount" id="manual-amount" defaultValue={eurosInput(t.dueCents)} required inputMode="decimal" />
+                  <div>
+                    <label className="label" htmlFor="means">
+                      Moyen
+                    </label>
+                    <select id="means" name="means" className="input">
+                      <option value="especes">Espèces</option>
+                      <option value="cheque">Chèque</option>
+                      <option value="virement">Virement</option>
+                    </select>
+                  </div>
+                  <Field label="Référence ou remarque" name="note" id="manual-note" />
                   <div className="sm:col-span-3">
                     <SubmitButton className="btn btn-dark btn-sm">Enregistrer le paiement</SubmitButton>
                   </div>

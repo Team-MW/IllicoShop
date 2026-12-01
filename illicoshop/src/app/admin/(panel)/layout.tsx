@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { AdminNav } from '@/components/AdminNav';
+import { NavProgress } from '@/components/NavProgress';
 import { Logo } from '@/components/SiteChrome';
 import { logoutAction } from '../actions';
 import { requireUser, roleAtLeast } from '@/lib/auth';
@@ -36,6 +37,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
   const clerk = clerkEnabled();
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[16rem_1fr]">
+      <NavProgress />
       {/* Téléphone : en-tête compact et fixe (logo, actions, menu défilant). Ordinateur : colonne latérale. */}
       <aside className="on-dark sticky top-0 z-30 bg-ink text-white print:hidden lg:h-dvh lg:overflow-y-auto">
         <div className="flex items-center justify-between gap-3 px-4 pt-3 pb-2 lg:p-5">

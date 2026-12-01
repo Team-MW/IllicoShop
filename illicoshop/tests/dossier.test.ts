@@ -89,6 +89,34 @@ test('garde-fous : pas plus de 3 demandes en attente par adresse e-mail', async 
   await assert.doesNotReject(svc.createReservation({ vehicleId: 'U02', startUtc, endUtc: startUtc + DAY, optionIds: [], customer: { name: 'Comptoir', email: 'spam@example.org', phone: '06 00 00 00 00', licenseNumber: '' }, idempotencyKey: null, source: 'agence', actor: 'agent@test' }));
 });
 
+test('saisie manuelle par l’agence : tarif négocié, véhicule hors site, fiche complète, encaissement immédiat', async () => {
+  const startUtc = Date.now() + 400 * DAY;
+  // Le camion avec hayon n'est pas publié sur le site (pas de photo), mais l'agence peut le louer.
+  await svc.setVehiclePublished('U02', false, 'resp@test');
+  const base = { startUtc, endUtc: startUtc + 2 * DAY, optionIds: [], idempotencyKey: null, actor: 'agent@test' };
+  const customer = { name: 'Client Comptoir', email: 'comptoir@example.org', phone: '05 00 00 00 00', licenseNumber: '', address: '1 rue du Test, 31000 Toulouse', birthDate: '1985-03-02', idNumber: 'CNI123' };
+  await assert.rejects(svc.createReservation({ ...base, vehicleId: 'U02', customer, source: 'web' }), /pas réservable/); // le site, lui, ne le propose pas
+  const res = await svc.createReservation({ ...base, vehicleId: 'U02', customer, source: 'agence', pricePerDayOverrideCents: 10000, depositOverrideCents: 70000, internalNote: 'Client habitué' });
+  assert.deepEqual([res.status, res.quote.pricePerDayCents, res.quote.totalCents, res.depositCents, res.internalNote], ['confirmee', 10000, 20000, 70000, 'Client habitué']);
+  assert.deepEqual([res.customer.address, res.customer.birthDate, res.customer.idNumber, res.holdUntil], ['1 rue du Test, 31000 Toulouse', '1985-03-02', 'CNI123', null]);
+  // Un tarif négocié ou une note envoyés depuis le site sont ignorés.
+  const web = await svc.createReservation({ ...base, startUtc: startUtc + 10 * DAY, endUtc: startUtc + 11 * DAY, vehicleId: 'U01', customer: { ...customer, email: 'malin@example.org', licenseNumber: 'P12345' }, source: 'web', actor: 'client', pricePerDayOverrideCents: 100, internalNote: 'x' });
+  assert.deepEqual([web.quote.pricePerDayCents, web.internalNote, web.customer.address], [8000, null, undefined]);
+  // Véhicule non confirmé (simple proposition) : refusé même pour l'agence.
+  await assert.rejects(svc.createReservation({ ...base, vehicleId: 'R01', customer, source: 'agence', pricePerDayOverrideCents: 5000 }), /pas réservable/);
+  await assert.rejects(svc.createReservation({ ...base, startUtc: startUtc + 20 * DAY, endUtc: startUtc + 21 * DAY, vehicleId: 'U02', customer, source: 'agence', pricePerDayOverrideCents: -5 }), /invalide/);
+
+  // Encaissement en espèces puis par chèque, sans dépasser le reste dû.
+  await svc.recordManualPayment(res.id, { amountCents: 5000, means: 'especes', note: 'reçu n° 12' }, 'agent@test');
+  await assert.rejects(svc.recordManualPayment(res.id, { amountCents: 99999, means: 'cheque', note: '' }, 'agent@test'), /reste dû/);
+  await svc.recordManualPayment(res.id, { amountCents: 15000, means: 'cheque', note: '' }, 'agent@test');
+  const db = await getStore().read();
+  const pays = db.payments.filter((p) => p.reservationId === res.id);
+  assert.deepEqual(pays.map((p) => [p.method, p.amountCents, p.note]), [['manuel', 5000, 'Espèces · reçu n° 12'], ['manuel', 15000, 'Chèque']]);
+  assert.ok(db.audit.some((a) => a.action === 'paiement.manuel'));
+  await svc.setVehiclePublished('U02', true, 'resp@test');
+});
+
 // Faux serveur PostgREST : mêmes règles que Supabase pour la table illico_state
 // (filtres id/version, 409 sur doublon de clé, 404 si la table n'existe pas).
 function fakePostgrest(tableExists = true) {

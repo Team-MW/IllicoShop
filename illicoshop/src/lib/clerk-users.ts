@@ -1,4 +1,5 @@
 import { clerkClient } from '@clerk/nextjs/server';
+import { forgetClerkUser } from './auth';
 import { getStore } from './db';
 import { audit } from './services';
 import { AppError, ROLES, type Role, type User } from './types';
@@ -34,5 +35,6 @@ export async function setClerkRole(targetId: string, role: Role | null, actor: U
   const client = await clerkClient();
   const current = await client.users.getUser(targetId);
   await client.users.updateUserMetadata(targetId, { publicMetadata: { ...current.publicMetadata, role } });
+  forgetClerkUser(targetId); // le changement s'applique tout de suite sur ce serveur
   await getStore().tx((db) => audit(db, actor.email, 'utilisateur.role', target.email, role ?? 'aucun accès'));
 }

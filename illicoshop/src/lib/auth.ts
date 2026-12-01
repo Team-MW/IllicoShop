@@ -88,10 +88,30 @@ export interface AuthState {
   pendingEmail: string | null;
 }
 
+/**
+ * Profil Clerk gardé 30 secondes en mémoire : sans cela, chaque page de l'espace agence attendrait
+ * une réponse de l'API Clerk. Un changement de rôle est donc pris en compte en 30 secondes au plus
+ * (immédiatement sur le serveur qui l'a effectué, voir `forgetClerkUser`).
+ */
+const CLERK_TTL_MS = 30_000;
+const clerkCache = new Map<string, { at: number; state: AuthState }>();
+
+export function forgetClerkUser(userId?: string): void {
+  if (userId) clerkCache.delete(userId);
+  else clerkCache.clear();
+}
+
 async function clerkState(): Promise<AuthState> {
   const { auth, clerkClient, currentUser } = await import('@clerk/nextjs/server');
-  const { userId } = await auth();
+  const { userId } = await auth(); // vérification locale de la session (signature du jeton), sans appel réseau
   if (!userId) return { user: null, pendingEmail: null };
+  const hit = clerkCache.get(userId);
+  if (hit && Date.now() - hit.at < CLERK_TTL_MS) return hit.state;
+  const remember = (state: AuthState) => {
+    if (clerkCache.size > 500) clerkCache.clear();
+    clerkCache.set(userId, { at: Date.now(), state });
+    return state;
+  };
   const cu = await currentUser();
   if (!cu || cu.banned) return { user: null, pendingEmail: null };
   const primary = cu.primaryEmailAddress;
@@ -105,9 +125,10 @@ async function clerkState(): Promise<AuthState> {
     await getStore().tx((db) => audit(db, email, 'utilisateur.role', email, 'admin (premier administrateur, ADMIN_EMAIL)'));
     role = 'admin';
   }
+  // Un compte sans rôle n'est pas mis en cache : dès qu'un administrateur lui donne accès, c'est immédiat.
   if (!role || !email) return { user: null, pendingEmail: email || 'compte sans e-mail' };
   const name = [cu.firstName, cu.lastName].filter(Boolean).join(' ') || email;
-  return { user: { id: userId, email, name, role, passwordHash: '', salt: '', active: true, createdAt: cu.createdAt }, pendingEmail: null };
+  return remember({ user: { id: userId, email, name, role, passwordHash: '', salt: '', active: true, createdAt: cu.createdAt }, pendingEmail: null });
 }
 
 export const getAuthState = cache(async (): Promise<AuthState> => {

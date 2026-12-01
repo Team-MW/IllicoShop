@@ -156,6 +156,8 @@ export interface Reservation {
   closedAt: number | null;
   /** Réservation en attente de paiement : le créneau est retenu jusqu'à cet instant, puis se libère. */
   holdUntil?: number | null;
+  /** Note interne de l'agence (jamais montrée au client). */
+  internalNote?: string | null;
   documents?: CustomerDocument[];
   contract?: { signedAt: number | null; signedBy: string | null };
   history: { at: number; status: ReservationStatus; by: string; note: string | null }[];

@@ -58,25 +58,60 @@ export async function changePasswordAction(_p: ActionState, fd: FormData) {
 }
 
 // ── Réservations ──
+/** Saisie manuelle d'une réservation par l'agence (comptoir, téléphone), avec encaissement immédiat facultatif. */
 export async function createReservationAdminAction(_p: ActionState, fd: FormData): Promise<ActionState> {
   let id: string;
+  let warning = '';
   try {
     const u = await requireUserForAction('agent');
-    id = (await svc.createReservation({
+    const res = await svc.createReservation({
       vehicleId: str(fd, 'vehicleId'),
       startUtc: parseParisInput(str(fd, 'debut')),
       endUtc: parseParisInput(str(fd, 'fin')),
       optionIds: fd.getAll('options').map(String),
-      customer: { name: str(fd, 'name'), email: str(fd, 'email'), phone: str(fd, 'phone'), licenseNumber: str(fd, 'license') },
+      customer: {
+        name: str(fd, 'name'),
+        email: str(fd, 'email'),
+        phone: str(fd, 'phone'),
+        licenseNumber: str(fd, 'license'),
+        address: str(fd, 'address'),
+        birthDate: str(fd, 'birthDate'),
+        birthPlace: str(fd, 'birthPlace'),
+        licenseDate: str(fd, 'licenseDate'),
+        licensePlace: str(fd, 'licensePlace'),
+        idNumber: str(fd, 'idNumber'),
+      },
       idempotencyKey: str(fd, 'idem') || null,
       source: 'agence',
       actor: u.email,
-    })).id;
+      pricePerDayOverrideCents: parseEuros(fd.get('priceOverride'), 'Tarif journalier'),
+      depositOverrideCents: parseEuros(fd.get('depositOverride'), 'Caution'),
+      internalNote: str(fd, 'internalNote'),
+    });
+    id = res.id;
+    // Encaissement saisi en même temps : s'il échoue, la réservation existe quand même et l'agent est prévenu.
+    const paid = parseEuros(fd.get('paidAmount'), 'Montant encaissé');
+    if (paid) {
+      try {
+        const means = str(fd, 'paidMeans');
+        if (means === 'tpe') await svc.recordTpePayment(id, { amountCents: paid, tpeRef: str(fd, 'paidRef'), last4: str(fd, 'paidLast4') }, u.email);
+        else await svc.recordManualPayment(id, { amountCents: paid, means: means as svc.ManualMeans, note: str(fd, 'paidRef') }, u.email);
+      } catch (e) {
+        warning = e instanceof AppError ? e.message : 'encaissement non enregistré';
+      }
+    }
   } catch (e) {
     return failure(e);
   }
   revalidatePath('/admin', 'layout');
-  redirect(`/admin/reservations/${id}`);
+  redirect(`/admin/reservations/${id}${warning ? `?avertissement=${encodeURIComponent(`Réservation créée, mais l’encaissement n’a pas été enregistré : ${warning}`)}` : ''}`);
+}
+
+export async function manualPaymentAction(_p: ActionState, fd: FormData) {
+  return run('agent', async (u) => {
+    await svc.recordManualPayment(str(fd, 'id'), { amountCents: required(parseEuros(fd.get('amount')), 'Montant'), means: str(fd, 'means') as svc.ManualMeans, note: str(fd, 'note') }, u.email);
+    return 'Paiement enregistré.';
+  });
 }
 
 export async function setStatusAction(_p: ActionState, fd: FormData) {

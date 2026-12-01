@@ -75,5 +75,5 @@ export const DEPOSIT_TONE: Record<DepositView, Tone> = {
 
 export const CATEGORY_LABEL: Record<VehicleCategory, string> = { fourgon: 'Fourgon', caisse_hayon: 'Caisse + hayon', camion: 'Camion', remorque: 'Remorque' };
 export const ROLE_LABEL: Record<Role, string> = { chauffeur: 'Chauffeur', agent: 'Agent', responsable: 'Responsable', admin: 'Administrateur' };
-export const METHOD_LABEL: Record<string, string> = { stripe: 'En ligne (Stripe)', simulation: 'Simulation (démo)', tpe: 'TPE agence', manuel: 'Manuel' };
+export const METHOD_LABEL: Record<string, string> = { stripe: 'En ligne (Stripe)', simulation: 'Simulation (démo)', tpe: 'TPE agence', manuel: 'Espèces, chèque ou virement' };
 export const PAYMENT_STATUS_LABEL: Record<string, string> = { pending: 'En attente', succeeded: 'Réussi', failed: 'Échoué', canceled: 'Annulé' };

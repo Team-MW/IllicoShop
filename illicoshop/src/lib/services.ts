@@ -60,6 +60,7 @@ function alert(db: Db, type: Alert['type'], reservationId: string, message: stri
   db.alerts.push({ id: newId('alt'), type, reservationId, message, createdAt: Date.now(), resolvedAt: null, resolvedBy: null });
 }
 
+const clip = (v: string | undefined, max: number) => (v ?? '').trim().slice(0, max);
 const euros = (cents: number) => `${(cents / 100).toFixed(2).replace('.', ',')} €`;
 
 function getRes(db: Db, id: string): Reservation {
@@ -101,6 +102,10 @@ export interface CreateReservationInput {
   idempotencyKey: string | null;
   source: 'web' | 'agence';
   actor: string;
+  /** Saisie manuelle par l'agence uniquement : tarif journalier négocié, caution, note interne. */
+  pricePerDayOverrideCents?: number | null;
+  depositOverrideCents?: number | null;
+  internalNote?: string | null;
 }
 
 export async function createReservation(input: CreateReservationInput): Promise<Reservation> {
@@ -113,7 +118,10 @@ export async function createReservation(input: CreateReservationInput): Promise<
     const now = Date.now();
     expireUnpaid(db, now);
     const vehicle = db.vehicles.find((v) => v.id === input.vehicleId);
-    if (!vehicle || vehicle.status !== 'publie') throw new AppError('Ce véhicule n’est pas réservable.', 404);
+    // Le site ne propose que les véhicules publiés. L'agence peut saisir une réservation sur tout véhicule
+    // confirmé de son parc, même non publié (ex. en attente de photo).
+    const manual = input.source === 'agence';
+    if (!vehicle || (manual ? !vehicle.confirmed : vehicle.status !== 'publie')) throw new AppError('Ce véhicule n’est pas réservable.', 404);
     const periodError = validatePeriod(input.startUtc, input.endUtc, now, input.source === 'agence' ? 12 : 0);
     if (periodError) throw new AppError(periodError);
     const startUtc = input.startUtc!;
@@ -123,6 +131,17 @@ export async function createReservation(input: CreateReservationInput): Promise<
       email: input.customer.email.trim().toLowerCase(),
       phone: input.customer.phone.trim(),
       licenseNumber: input.customer.licenseNumber.trim(),
+      // Compléments saisis par l'agence (contrat) : ignorés pour une demande venant du site.
+      ...(manual
+        ? {
+            address: clip(input.customer.address, 300),
+            birthDate: clip(input.customer.birthDate, 10),
+            birthPlace: clip(input.customer.birthPlace, 120),
+            licenseDate: clip(input.customer.licenseDate, 10),
+            licensePlace: clip(input.customer.licensePlace, 120),
+            idNumber: clip(input.customer.idNumber, 60),
+          }
+        : {}),
     };
     const customerError = validateCustomer(customer, input.source === 'web');
     if (customerError) throw new AppError(customerError);
@@ -152,7 +171,11 @@ export async function createReservation(input: CreateReservationInput): Promise<
     });
     if (conflicts.length) throw new AppError('Ce véhicule n’est plus disponible sur ces dates.', 409);
 
-    const quote = computeQuote(vehicle, startUtc, endUtc, options);
+    const override = manual ? input.pricePerDayOverrideCents : null;
+    if (override !== null && override !== undefined && (!Number.isInteger(override) || override < 0)) throw new AppError('Tarif journalier invalide.');
+    const deposit = manual && input.depositOverrideCents !== null && input.depositOverrideCents !== undefined ? input.depositOverrideCents : vehicle.depositCents;
+    if (deposit !== null && (!Number.isInteger(deposit) || deposit < 0)) throw new AppError('Caution invalide.');
+    const quote = computeQuote({ ...vehicle, pricePerDayCents: override ?? vehicle.pricePerDayCents, depositCents: deposit }, startUtc, endUtc, options);
     const year = parisYear(now);
     const n = (db.counters[`res-${year}`] ?? 0) + 1;
     db.counters[`res-${year}`] = n;
@@ -169,7 +192,7 @@ export async function createReservation(input: CreateReservationInput): Promise<
       status,
       customer,
       quote,
-      depositCents: vehicle.depositCents,
+      depositCents: deposit,
       source: input.source,
       createdAt: now,
       dossier: { licenseChecked: false, idChecked: false, verifiedAt: null, verifiedBy: null },
@@ -177,6 +200,7 @@ export async function createReservation(input: CreateReservationInput): Promise<
       return: null,
       closedAt: null,
       holdUntil: status === 'attente_paiement' ? now + HOLD_MS : null,
+      internalNote: manual ? clip(input.internalNote ?? undefined, 1000) || null : null,
       history: [{ at: now, status, by: input.actor, note: null }],
     };
     db.reservations.push(res);
@@ -606,6 +630,44 @@ export async function recordTpePayment(resId: string, input: { amountCents: numb
   });
 }
 
+export const MANUAL_MEANS = { especes: 'Espèces', cheque: 'Chèque', virement: 'Virement' } as const;
+export type ManualMeans = keyof typeof MANUAL_MEANS;
+
+/** Paiement reçu à l'agence hors terminal : espèces, chèque ou virement. */
+export async function recordManualPayment(resId: string, input: { amountCents: number; means: ManualMeans; note: string }, actor: string): Promise<void> {
+  await getStore().tx((db) => {
+    const res = getRes(db, resId);
+    if (['refusee', 'annulee', 'cloturee'].includes(res.status)) throw new AppError('Cette réservation n’accepte plus de paiement.');
+    if (!(input.means in MANUAL_MEANS)) throw new AppError('Moyen de paiement invalide.');
+    const t = computeTotals(res, db.payments);
+    if (!Number.isInteger(input.amountCents) || input.amountCents <= 0) throw new AppError('Montant invalide.');
+    if (input.amountCents > t.dueCents) throw new AppError(`Le montant dépasse le reste dû (${euros(t.dueCents)}).`);
+    const now = Date.now();
+    const note = [MANUAL_MEANS[input.means], clip(input.note, 200)].filter(Boolean).join(' · ');
+    db.payments.push({
+      id: newId('pay'),
+      reservationId: res.id,
+      kind: 'payment',
+      method: 'manuel',
+      amountCents: input.amountCents,
+      status: 'succeeded',
+      providerSessionId: null,
+      providerPaymentIntentId: null,
+      providerRefundId: null,
+      tpeRef: null,
+      last4: null,
+      reconciled: true,
+      refundOf: null,
+      note,
+      by: actor,
+      createdAt: now,
+      updatedAt: now,
+    });
+    audit(db, actor, 'paiement.manuel', res.number, `${euros(input.amountCents)} · ${note}`);
+    markBookedIfPaid(db, res);
+  });
+}
+
 export async function refundPayment(resId: string, input: { paymentId: string; amountCents: number; note: string }, actor: string): Promise<void> {
   const provider = getProvider();
   const prepared = await getStore().tx((db) => {
@@ -808,8 +870,6 @@ export async function updateDossier(resId: string, input: { licenseChecked: bool
     audit(db, actor, 'dossier.controle', res.number, `permis ${input.licenseChecked ? 'vérifié' : 'non vérifié'}, identité ${input.idChecked ? 'vérifiée' : 'non vérifiée'}`);
   });
 }
-
-const clip = (v: string | undefined, max: number) => (v ?? '').trim().slice(0, max);
 
 /** Fiche client complétée par l'agence (adresse, naissance, permis, pièce d'identité) pour le contrat. */
 export async function updateCustomer(resId: string, input: Customer, actor: string): Promise<void> {
