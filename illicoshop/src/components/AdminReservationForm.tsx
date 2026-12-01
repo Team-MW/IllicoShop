@@ -51,11 +51,11 @@ function Input({ label, name, hint, className = '', ...props }: { label: string;
 }
 
 /** Saisie manuelle d'une réservation par l'agence : le prix se calcule en direct pendant la saisie. */
-export function AdminReservationForm({ vehicles, options, debut, fin }: { vehicles: AdminVehicleChoice[]; options: AdminOptionChoice[]; debut: string; fin: string }) {
+export function AdminReservationForm({ vehicles, options, debut, fin, vehicleId: initialVehicle }: { vehicles: AdminVehicleChoice[]; options: AdminOptionChoice[]; debut: string; fin: string; vehicleId?: string }) {
   const [idem, setIdem] = useState('');
   useEffect(() => setIdem(crypto.randomUUID()), []);
 
-  const [vehicleId, setVehicleId] = useState(vehicles[0]?.id ?? '');
+  const [vehicleId, setVehicleId] = useState(initialVehicle ?? vehicles[0]?.id ?? '');
   const [start, setStart] = useState(debut);
   const [end, setEnd] = useState(fin);
   const [selected, setSelected] = useState<string[]>([]);
