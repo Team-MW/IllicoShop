@@ -147,7 +147,7 @@ export function ReservationForm({
             <span>
               J’accepte les{' '}
               <Link href="/conditions" target="_blank" className="font-semibold underline">
-                conditions de location
+                conditions générales de location
               </Link>{' '}
               et la{' '}
               <Link href="/confidentialite" target="_blank" className="font-semibold underline">

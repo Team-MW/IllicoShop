@@ -58,6 +58,8 @@ export interface Agency {
   email: string | null;
   hours: string | null;
   siret: string | null;
+  /** Médiateur de la consommation (nom et coordonnées), obligatoire dans les conditions générales. */
+  mediator?: string | null;
 }
 
 export interface Settings {

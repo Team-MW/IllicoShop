@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { Icon } from './Icon';
+import { LogoMark } from './LogoMark';
 import { OrConfirm } from './Badge';
 import { GUIDE_PAGES, RENTAL_PAGES } from '@/content/links';
 import type { Settings } from '@/lib/types';
@@ -16,9 +17,7 @@ const NAV = [
 export function Logo({ className = '' }: { className?: string }) {
   return (
     <Link href="/" className={`inline-flex items-center gap-2 font-display text-xl font-extrabold tracking-tight ${className}`} aria-label="IllicoShop, accueil">
-      <span className="flex size-8 items-center justify-center rounded-lg bg-lime text-ink">
-        <Icon name="bolt" className="size-4.5 fill-current stroke-0" />
-      </span>
+      <LogoMark className="size-9 shrink-0" />
       <span>
         illico<span className="text-lime">shop</span>
       </span>
@@ -178,7 +177,7 @@ export function Footer({ settings }: { settings: Settings }) {
           </p>
           <ul className="flex flex-wrap gap-x-5 gap-y-1">
             {[
-              ['/conditions', 'Conditions de location'],
+              ['/conditions', 'Conditions générales'],
               ['/confidentialite', 'Confidentialité'],
               ['/mentions-legales', 'Mentions légales'],
               ['/admin', 'Espace agence'],

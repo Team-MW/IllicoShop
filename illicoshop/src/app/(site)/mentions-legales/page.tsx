@@ -22,7 +22,7 @@ export default async function LegalNoticePage() {
         <li>Directeur de la publication : <OrConfirm value={null} /></li>
       </ul>
       <h2>Hébergement</h2>
-      <p>Hébergeur : <OrConfirm value={null} />.</p>
+      <p>Le site est hébergé par Vercel Inc., 440 N Barranca Avenue #4133, Covina, CA 91723, États-Unis — vercel.com.</p>
       <h2>Crédits photographiques</h2>
       <p>Les photos de véhicules proviennent de Wikimedia Commons et sont utilisées sous licence libre. L’auteur et la licence de chaque photo sont indiqués sur la fiche du véhicule concerné. Elles illustrent un type de véhicule et ne sont pas contractuelles.</p>
       <h2>Paiement</h2>

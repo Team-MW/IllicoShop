@@ -94,6 +94,12 @@
   .prose-legal ul {
     @apply mb-3 list-disc space-y-1 pl-5;
   }
+  .prose-legal h2 {
+    scroll-margin-top: 5rem;
+  }
+  .prose-legal a {
+    @apply font-semibold text-ink underline underline-offset-2;
+  }
   .table-admin {
     @apply w-full text-left text-sm;
   }

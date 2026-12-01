@@ -344,6 +344,7 @@ export async function settingsAction(_p: ActionState, fd: FormData) {
           email: orNull(str(fd, 'email')),
           hours: orNull(str(fd, 'hours')),
           siret: orNull(str(fd, 'siret')),
+          mediator: orNull(str(fd, 'mediator')),
         },
         paymentMode: str(fd, 'paymentMode') as 'integral' | 'acompte',
         advancePercent: required(parseIntOrNull(fd.get('advancePercent'), 'Acompte'), 'Acompte'),

@@ -55,6 +55,7 @@ export default async function SettingsPage() {
             <Field label="E-mail" name="email" type="email" defaultValue={a.email ?? ''} placeholder="à confirmer" />
             <Field label="Horaires" name="hours" defaultValue={a.hours ?? ''} placeholder="à confirmer" />
             <Field label="SIRET" name="siret" defaultValue={a.siret ?? ''} placeholder="à confirmer" />
+            <Field label="Médiateur de la consommation (nom et site ou adresse)" name="mediator" defaultValue={a.mediator ?? ''} placeholder="à confirmer — affiché dans les conditions générales" />
           </div>
         </Panel>
         <Panel title="Paiement, caution et planning">
