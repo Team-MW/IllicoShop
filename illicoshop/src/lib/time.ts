@@ -87,3 +87,10 @@ export const fmtShortDate = (utcMs: number) => shortDateFmt.format(new Date(utcM
 export const fmtTime = (utcMs: number) => timeFmt.format(new Date(utcMs)).replace(':', ' h ');
 export const fmtDateTime = (utcMs: number) => `${fmtDate(utcMs)} à ${fmtTime(utcMs)}`;
 export const fmtShortDateTime = (utcMs: number) => `${fmtShortDate(utcMs)} ${timeFmt.format(new Date(utcMs))}`;
+
+/** Même heure locale de Paris, `days` jours plus tard (ou plus tôt). Gère le changement d'heure. */
+export function addParisDays(utcMs: number, days: number): number {
+  const p = utcMsToParisParts(utcMs);
+  const d = new Date(Date.UTC(p.y, p.m - 1, p.d + days));
+  return parisLocalToUtcMs(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate(), p.h, p.min) ?? utcMs + days * DAY;
+}

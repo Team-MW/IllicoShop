@@ -14,8 +14,8 @@ import {
 import { deleteFile, putFile, sniffMime } from './files';
 import { hashPassword, verifyPassword } from './password';
 import { getProvider, ProviderError, type PaymentEvent } from './payments';
-import { computeQuote } from './pricing';
-import { DAY, HOUR, fmtDateTime, parisYear } from './time';
+import { billableDays, computeQuote } from './pricing';
+import { DAY, HOUR, addParisDays, fmtDateTime, parisYear } from './time';
 import {
   AppError,
   ROLES,
@@ -175,6 +175,55 @@ export async function createReservation(input: CreateReservationInput): Promise<
     if (key) db.idempotency[key] = res.id;
     audit(db, input.actor, 'reservation.creation', res.number, `${vehicle.id} · ${fmtDateTime(startUtc)} → ${fmtDateTime(endUtc)} · ${euros(quote.totalCents)}`);
     return res;
+  });
+}
+
+const EXTENDABLE: ReservationStatus[] = ['attente_validation', 'confirmee', 'en_cours'];
+
+/** Ce que coûterait l'ajout de jours, sans rien modifier (null si la prolongation est impossible). */
+export function extensionPreview(db: Db, res: Reservation, days = 1): { newEndUtc: number; extraCents: number; available: boolean } | null {
+  if (!EXTENDABLE.includes(res.status) || days < 1) return null;
+  const newEndUtc = addParisDays(res.endUtc, days);
+  const newDays = billableDays(res.startUtc, newEndUtc);
+  const perDayOptions = res.quote.lines.filter((l) => l.mode === 'jour').reduce((sum, l) => sum + l.unitCents, 0);
+  const extraCents = (newDays - res.quote.days) * (res.quote.pricePerDayCents + perDayOptions);
+  const available =
+    newEndUtc - res.startUtc <= MAX_RENTAL_DAYS * DAY &&
+    findConflicts({ vehicleId: res.vehicleId, startUtc: res.startUtc, endUtc: newEndUtc, prepMinutes: db.settings.prepMinutes, reservations: db.reservations, blocks: db.blocks, excludeReservationId: res.id }).length === 0;
+  return { newEndUtc, extraCents, available };
+}
+
+/**
+ * Ajoute des jours à une réservation (par le client depuis son suivi, ou par l'agence sur place).
+ * Le tarif journalier reste celui figé à la réservation ; la disponibilité est revérifiée de façon atomique.
+ */
+export async function extendReservation(ref: { id?: string; token?: string }, days: number, actor: string): Promise<{ number: string; extraCents: number; token: string }> {
+  return getStore().tx((db) => {
+    const res = ref.id ? getRes(db, ref.id) : findByToken(db, ref.token);
+    if (!res) throw new AppError('Réservation introuvable.', 404);
+    if (!Number.isInteger(days) || days < 1 || days > 14) throw new AppError('Nombre de jours invalide.');
+    if (!EXTENDABLE.includes(res.status)) throw new AppError('Cette réservation ne peut plus être prolongée.');
+    const preview = extensionPreview(db, res, days)!;
+    if (preview.newEndUtc - res.startUtc > MAX_RENTAL_DAYS * DAY) throw new AppError(`La durée maximale est de ${MAX_RENTAL_DAYS} jours.`);
+    if (!preview.available) throw new AppError('Le véhicule n’est pas disponible pour cette prolongation : il est déjà réservé ensuite.', 409);
+    const oldDays = res.quote.days;
+    const newDays = billableDays(res.startUtc, preview.newEndUtc);
+    const lines = res.quote.lines.map((l) => (l.mode === 'jour' ? { ...l, totalCents: l.unitCents * newDays } : l));
+    const optionsCents = lines.reduce((sum, l) => sum + l.totalCents, 0);
+    const rentalCents = res.quote.pricePerDayCents * newDays;
+    res.quote = {
+      ...res.quote,
+      days: newDays,
+      rentalCents,
+      lines,
+      optionsCents,
+      totalCents: rentalCents + optionsCents,
+      includedKm: res.quote.includedKm === null ? null : Math.round((res.quote.includedKm / oldDays) * newDays),
+    };
+    res.endUtc = preview.newEndUtc;
+    res.history.push({ at: Date.now(), status: res.status, by: actor, note: `Prolongation de ${days} jour${days > 1 ? 's' : ''} (+${euros(preview.extraCents)})` });
+    audit(db, actor, 'reservation.prolongation', res.number, `+${days} j · nouveau retour ${fmtDateTime(res.endUtc)} · +${euros(preview.extraCents)}`);
+    return { number: res.number, extraCents: preview.extraCents, token: res.token };
   });
 }
 

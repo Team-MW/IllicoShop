@@ -187,6 +187,42 @@ test('route du webhook : attend la fin de l’écriture avant de répondre à St
   delete process.env.STRIPE_WEBHOOK_SECRET;
 });
 
+test('prolongation : le prix augmente au tarif figé, la disponibilité est revérifiée, le reste dû se paie', async () => {
+  const res = await book('U01');
+  const initialEnd = res.endUtc; // copie : l'objet renvoyé est celui de la base, il sera modifié par la prolongation
+  slot += 2; // laisse la place aux jours ajoutés avant la réservation du test suivant
+  const url = await svc.startOnlinePayment(res.token);
+  await svc.completeSimulation(simId(url), 'success');
+  assert.equal(computeTotals(await fresh(res.id), (await getStore().read()).payments).dueCents, 0);
+
+  // Même si le tarif du véhicule change entre-temps, la prolongation garde le prix figé à la réservation.
+  await getStore().tx((d) => void (d.vehicles.find((v) => v.id === 'U01')!.pricePerDayCents = 9900));
+  const preview = svc.extensionPreview(await getStore().read(), await fresh(res.id))!;
+  assert.deepEqual([preview.extraCents, preview.available], [8000, true]);
+  const out = await svc.extendReservation({ token: res.token }, 1, 'client');
+  assert.equal(out.extraCents, 8000);
+  let r = await fresh(res.id);
+  assert.deepEqual([r.quote.days, r.quote.totalCents, r.endUtc - initialEnd], [3, 24000, DAY]);
+  // Le jour ajouté reste à payer, et se règle en ligne directement.
+  assert.equal(computeTotals(r, (await getStore().read()).payments).dueCents, 8000);
+  const url2 = await svc.startOnlinePayment(res.token);
+  await svc.completeSimulation(simId(url2), 'success');
+  assert.equal(computeTotals(await fresh(res.id), (await getStore().read()).payments).dueCents, 0);
+
+  // Prolongation refusée si le véhicule est réservé juste après.
+  r = await fresh(res.id);
+  const next = await svc.createReservation({ vehicleId: 'U01', startUtc: r.endUtc + 2 * HOUR, endUtc: r.endUtc + DAY, optionIds: [], customer: { ...r.customer, email: 'suivant@example.org' }, idempotencyKey: null, source: 'agence', actor: ACTOR });
+  await assert.rejects(svc.extendReservation({ id: res.id }, 1, ACTOR), /déjà réservé ensuite/);
+  assert.equal((await fresh(res.id)).quote.days, 3); // rien n'a changé
+  await svc.setReservationStatus(next.id, 'annulee', ACTOR);
+  await assert.doesNotReject(svc.extendReservation({ id: res.id }, 2, ACTOR)); // l'agence peut ajouter plusieurs jours
+  assert.equal((await fresh(res.id)).quote.totalCents, 40000);
+  // Une réservation annulée ne se prolonge plus.
+  await assert.rejects(svc.extendReservation({ id: next.id }, 1, ACTOR), /ne peut plus être prolongée/);
+  await getStore().tx((d) => void (d.vehicles.find((v) => v.id === 'U01')!.pricePerDayCents = 8000));
+  assert.ok((await getStore().read()).audit.some((a) => a.action === 'reservation.prolongation'));
+});
+
 test('paiement reçu après annulation : enregistré, avec une alerte', async () => {
   const res = await book();
   const url = await svc.startOnlinePayment(res.token);
