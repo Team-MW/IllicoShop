@@ -1,4 +1,6 @@
 import Link from 'next/link';
+import { Suspense } from 'react';
+import { SearchBox } from './SearchBox';
 import { Icon } from './Icon';
 import { Breadcrumbs, type Crumb } from './Seo';
 import { VehicleCard } from './VehicleCard';
@@ -58,9 +60,14 @@ export async function VehicleGrid({ categories, title, emptyText }: { categories
   }
   return (
     <section className="container-page mt-10 sm:mt-14" aria-labelledby="vehicules-titre">
-      <h2 id="vehicules-titre" className="text-2xl font-extrabold sm:text-3xl">
-        {title}
-      </h2>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <h2 id="vehicules-titre" className="text-2xl font-extrabold sm:text-3xl">
+          {title}
+        </h2>
+        <Suspense fallback={<div className="h-12 rounded-xl border border-line bg-white sm:w-96" />}>
+          <SearchBox to="/catalogue" placeholder="Modèle, volume, hayon, permis…" label="Rechercher un véhicule dans tout le catalogue" className="sm:w-96" />
+        </Suspense>
+      </div>
       <div className="mt-6 grid gap-5 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
         {vehicles.map((v, i) => (
           <VehicleCard key={v.id} vehicle={v} {...offerFor(db, v, period)} href={`/vehicule/${v.id}?${q}`} priority={i === 0} />

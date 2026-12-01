@@ -1,5 +1,8 @@
 import Image from 'next/image';
 import Link from 'next/link';
+import { Suspense } from 'react';
+import { SearchBox } from '@/components/SearchBox';
+import { vehicleMatches } from '@/lib/search';
 import { JsonLd } from '@/components/Seo';
 import { GUIDE_PAGES, RENTAL_PAGES } from '@/content/links';
 import { getConfig } from '@/lib/config';
@@ -32,12 +35,16 @@ export const metadata = pageMeta({
   image: '/vehicles/renault-master-1.jpg',
 });
 
-export default async function HomePage() {
+export default async function HomePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const sp = await searchParams;
+  // Recherche libre dans les véhicules (modèle, volume, hayon, permis…), directement depuis l'accueil.
+  const search = (Array.isArray(sp.q) ? sp.q[0] : sp.q)?.trim().slice(0, 80) ?? '';
   const db = (await getStore().read());
   const now = Date.now();
   const def = defaultPeriod(now);
   const period = readPeriod({}, now);
-  const vehicles = db.vehicles.filter((v) => v.status === 'publie');
+  const published = db.vehicles.filter((v) => v.status === 'publie');
+  const vehicles = published.filter((v) => vehicleMatches(v, search));
   const a = db.settings.agency;
   const base = getConfig().publicUrl;
   const jsonLd = [
@@ -56,7 +63,7 @@ export default async function HomePage() {
       ...(a.phone ? { telephone: a.phone } : {}),
       ...(a.email ? { email: a.email } : {}),
       ...(a.hours ? { openingHours: a.hours } : {}),
-      makesOffer: vehicles.map((v) => ({ '@type': 'Offer', itemOffered: { '@type': 'Product', name: `Location ${v.name}`, url: `${base}/vehicule/${v.id}` } })),
+      makesOffer: published.map((v) => ({ '@type': 'Offer', itemOffered: { '@type': 'Product', name: `Location ${v.name}`, url: `${base}/vehicule/${v.id}` } })),
     },
     { '@context': 'https://schema.org', '@type': 'WebSite', '@id': `${base}/#site`, name: a.name, url: base, inLanguage: 'fr-FR', publisher: { '@id': `${base}/#agence` } },
   ];
@@ -116,7 +123,20 @@ export default async function HomePage() {
             Tout voir <Icon name="arrow" className="size-4" />
           </Link>
         </div>
-        {vehicles.length ? (
+        {published.length > 0 && (
+          <div id="recherche-vehicules" className="mb-6 flex scroll-mt-24 flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
+            <Suspense fallback={<div className="h-12 flex-1 rounded-xl border border-line bg-white" />}>
+              <SearchBox placeholder="Modèle, volume, hayon, permis…" label="Rechercher un véhicule" className="min-w-0 flex-1 sm:max-w-md" />
+            </Suspense>
+            <p className="text-sm text-muted" aria-live="polite">
+              {vehicles.length} véhicule{vehicles.length > 1 ? 's' : ''}
+              {search ? ` pour « ${search} »` : ''}
+            </p>
+          </div>
+        )}
+        {published.length > 0 && vehicles.length === 0 ? (
+          <p className="card p-8 text-center text-muted">Aucun véhicule ne correspond à « {search} ». Essayez un modèle (Master, Boxer…), « fourgon », « hayon » ou « permis C ».</p>
+        ) : vehicles.length ? (
           <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {vehicles.map((v) => (
               <VehicleCard key={v.id} vehicle={v} {...offerFor(db, v, period)} href={`/vehicule/${v.id}?${periodQuery(def)}`} />
