@@ -14,6 +14,7 @@ export function SearchBox({
   className = '',
   dark = false,
   to,
+  anchor,
 }: {
   placeholder: string;
   label?: string;
@@ -21,6 +22,8 @@ export function SearchBox({
   dark?: boolean;
   /** Page de résultats : la recherche y emmène à la validation (Entrée ou bouton), au lieu de filtrer la page en cours pendant la frappe. */
   to?: string;
+  /** Ancre de la zone de résultats (sans JavaScript, la page s'y positionne après l'envoi). */
+  anchor?: string;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -28,11 +31,13 @@ export function SearchBox({
   const [value, setValue] = useState(params.get('q') ?? '');
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const typed = useRef(false);
+  const input = useRef<HTMLInputElement>(null);
 
   // Navigation arrière / lien de filtre : le champ suit l'adresse, sauf pendant la frappe.
   const current = params.get('q') ?? '';
   useEffect(() => {
-    if (!typed.current) setValue(current);
+    // Tant que le champ a le focus, c'est la frappe qui commande : une mise à jour d'adresse arrivée en retard ne doit pas réécrire le texte.
+    if (!typed.current && document.activeElement !== input.current) setValue(current);
   }, [current]);
 
   const apply = (v: string) => {
@@ -58,7 +63,7 @@ export function SearchBox({
   return (
     <form
       method="get"
-      action={to ?? pathname}
+      action={`${to ?? pathname}${anchor ? `#${anchor}` : ''}`}
       role="search"
       className={className}
       onSubmit={(e) => {
@@ -79,6 +84,7 @@ export function SearchBox({
       <div className={`flex items-center gap-2.5 rounded-xl border px-3.5 transition focus-within:border-ink ${dark ? 'border-ink/15 bg-white' : 'border-line bg-white'}`}>
         <Icon name="search" className="size-5 shrink-0 text-ink/60" />
         <input
+          ref={input}
           id="recherche"
           name="q"
           type="search"

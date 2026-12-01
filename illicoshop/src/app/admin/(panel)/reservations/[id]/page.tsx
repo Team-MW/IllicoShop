@@ -10,7 +10,7 @@ import { getConfig } from '@/lib/config';
 import { getStore } from '@/lib/db';
 import { computeTotals, currentDeposit, departureBlockers, depositView, depositWindowOpensAt, isDepositActive } from '@/lib/finance';
 import { DEPOSIT_LABEL, DEPOSIT_TONE, METHOD_LABEL, PAYMENT_STATUS_LABEL, STATUS_LABEL, STATUS_TONE, euro, euroOr, eurosInput } from '@/lib/format';
-import { DOCUMENT_KINDS, allowedTransitions, cleanupExpired, extensionPreview } from '@/lib/services';
+import { DOCUMENT_KINDS, allowedTransitions, cleanupExpired, extensionPreview, vehicleStillOut } from '@/lib/services';
 import { fmtDateTime, fmtShortDateTime } from '@/lib/time';
 
 export const metadata: Metadata = { title: 'Réservation' };
@@ -42,7 +42,8 @@ export default async function ReservationDetailPage({ params, searchParams }: { 
   const deposits = db.deposits.filter((d) => d.reservationId === res.id).sort((a, b) => a.createdAt - b.createdAt);
   const dep = currentDeposit(res, db.deposits);
   const view = depositView(dep, now);
-  const blockers = departureBlockers(res, db.payments, db.deposits, now);
+  const stillOut = res.status === 'confirmee' ? vehicleStillOut(db, res) : null;
+  const blockers = [...departureBlockers(res, db.payments, db.deposits, now), ...(stillOut ? [`Le véhicule n’est pas encore rentré (location ${stillOut.number} en cours).`] : [])];
   const alerts = db.alerts.filter((a) => a.reservationId === res.id && !a.resolvedAt);
   const open = ['attente_validation', 'confirmee'].includes(res.status);
   const trackUrl = `${getConfig().publicUrl}/suivi?token=${res.token}`;
@@ -471,7 +472,7 @@ export default async function ReservationDetailPage({ params, searchParams }: { 
                   {res.return.notes && <span className="block text-muted">Remarques : {res.return.notes}</span>}
                   {extraKm !== null && extraKm > 0 && (
                     <span className="mt-1 block font-semibold text-amber-800">
-                      Dépassement de {extraKm} km{res.quote.extraKmCents !== null ? ` (soit ${euro(extraKm * res.quote.extraKmCents)} à ${euro(res.quote.extraKmCents)}/km, à facturer séparément)` : ''}.
+                      Dépassement de {extraKm} km{res.quote.extraKmCents !== null ? ` (soit ${euro(extraKm * res.quote.extraKmCents)} à ${euro(res.quote.extraKmCents)}/km${res.quote.lines.some((l) => l.optionId === 'retour_km') ? ', déjà ajouté au total' : ', à facturer séparément'})` : ''}.
                     </span>
                   )}
                 </p>

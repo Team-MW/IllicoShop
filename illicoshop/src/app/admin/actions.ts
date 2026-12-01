@@ -283,7 +283,12 @@ export async function handoverAction(_p: ActionState, fd: FormData) {
     // L'état des lieux est enregistré d'abord : si le départ est refusé (paiement, caution…), la saisie n'est pas perdue.
     await svc.saveContractFields(id, fields, u.email, { present });
     if (mode === 'depart') await svc.recordDeparture(id, { km, fuel }, u.email);
-    else await svc.recordReturn(id, { km, fuel, notes: fields.ret_obs ?? '' }, u.email);
+    else
+      await svc.recordReturn(
+        id,
+        { km, fuel, notes: fields.ret_obs ?? '', charges: { lateDays: on(fd, 'chargeLate'), fuelCents: parseEuros(fd.get('f.dc_carburant'), 'Carburant manquant') ?? 0, otherCents: parseEuros(fd.get('f.dc_autres'), 'Autres frais') ?? 0, otherLabel: str(fd, 'f.dc_autres_motif') } },
+        u.email,
+      );
     // Photos : rangées dans les pièces du dossier. Un échec ici n'annule pas le départ déjà enregistré.
     let failed = 0;
     const photos = fd.getAll('photos').filter((f): f is File => f instanceof File && f.size > 0).slice(0, 10);

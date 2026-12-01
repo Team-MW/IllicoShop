@@ -22,7 +22,7 @@ export function SignaturePad({ name, label, hint, initial = '', className = '', 
   };
   const add = (cmd: 'M' | 'L', [x, y]: [number, number]) => {
     last.current = [x, y];
-    setD((v) => (v.length > 30000 ? v : `${v}${cmd}${x.toFixed(1)} ${y.toFixed(1)} `));
+    setD((v) => (v.length > 9000 ? v : `${v}${cmd}${Math.round(x)} ${Math.round(y)} `));
   };
 
   return (
@@ -52,8 +52,8 @@ export function SignaturePad({ name, label, hint, initial = '', className = '', 
         onPointerMove={(e) => {
           if (drawing.current !== e.pointerId) return;
           const p = point(e);
-          // Un point tous les 1,5 « pixels » du cadre suffit : le tracé reste fidèle et léger.
-          if (Math.hypot(p[0] - last.current[0], p[1] - last.current[1]) >= 1.5) add('L', p);
+          // Un point tous les 2 « pixels » du cadre suffit : le tracé reste fidèle et léger.
+          if (Math.hypot(p[0] - last.current[0], p[1] - last.current[1]) >= 2) add('L', p);
         }}
         onPointerUp={(e) => {
           if (drawing.current === e.pointerId) drawing.current = null;

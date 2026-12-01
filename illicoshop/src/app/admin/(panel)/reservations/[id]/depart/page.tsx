@@ -8,6 +8,7 @@ import { requireUser } from '@/lib/auth';
 import { getStore } from '@/lib/db';
 import { departureBlockers } from '@/lib/finance';
 import { STATUS_LABEL } from '@/lib/format';
+import { vehicleStillOut } from '@/lib/services';
 
 export const metadata: Metadata = { title: 'Départ du véhicule' };
 
@@ -19,7 +20,7 @@ export default async function DeparturePage({ params, searchParams }: { params: 
   const res = db.reservations.find((r) => r.id === id);
   if (!res) notFound();
   const sp = await searchParams;
-  if (sp.ok && res.departure) return <HandoverDone mode="depart" id={res.id} line={`${res.vehicleId} ${res.vehicleName} · ${res.customer.name} · ${res.number}`} failedPhotos={Math.min(6, Number(sp.photos) || 0)} due={undefined} />;
+  if (sp.ok && res.departure) return <HandoverDone mode="depart" id={res.id} line={`${res.vehicleId} ${res.vehicleName} · ${res.customer.name} · ${res.number}`} failedPhotos={Math.min(10, Number(sp.photos) || 0)} due={undefined} />;
   if (res.status !== 'confirmee' || res.departure) {
     return (
       <Panel className="mx-auto max-w-lg text-center">
@@ -35,6 +36,9 @@ export default async function DeparturePage({ params, searchParams }: { params: 
   }
   // Paiement et caution se règlent sur la fiche ; les papiers et les signatures se font dans le parcours.
   const moneyBlockers = departureBlockers(res, db.payments, db.deposits, Date.now()).filter((b) => !/Permis|identité|Contrat/.test(b));
+  // Le véhicule est encore dehors avec le client précédent : pas de départ possible tant que son retour n'est pas enregistré.
+  const out = vehicleStillOut(db, res);
+  if (out) moneyBlockers.unshift(`Le véhicule n’est pas encore rentré : la location ${out.number} (${out.customer.name}) est toujours en cours. Enregistrez d’abord son retour.`);
   return (
     <HandoverWizard
       mode="depart"
@@ -51,7 +55,10 @@ export default async function DeparturePage({ params, searchParams }: { params: 
       departureFuel={null}
       includedKm={res.quote.includedKm}
       extraKmCents={res.quote.extraKmCents}
+      lateDays={0}
+      pricePerDayCents={res.quote.pricePerDayCents}
       saved={res.contract?.fields ?? {}}
+      rev={res.contract?.filledAt ?? 0}
     />
   );
 }

@@ -32,15 +32,20 @@ export interface HandoverProps {
   departureFuel: string | null;
   includedKm: number | null;
   extraKmCents: number | null;
+  /** Retour : jours de retard constatés à l'ouverture du parcours, et tarif journalier du contrat. */
+  lateDays: number;
+  pricePerDayCents: number;
   /** Saisie déjà enregistrée dans le contrat (reprise d'un parcours interrompu). */
   saved: Record<string, string>;
+  /** Version du contrat enregistrée sur le serveur : un brouillon plus ancien que cette version est ignoré. */
+  rev: number;
 }
 
 /** Réduit une photo de téléphone (souvent 5 à 10 Mo) à une image légère avant l'envoi. */
 async function shrink(file: File): Promise<Blob | null> {
   try {
     const bitmap = await createImageBitmap(file);
-    const scale = Math.min(1, 1280 / Math.max(bitmap.width, bitmap.height));
+    const scale = Math.min(1, 1100 / Math.max(bitmap.width, bitmap.height));
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(bitmap.width * scale);
     canvas.height = Math.round(bitmap.height * scale);
@@ -155,7 +160,8 @@ export function HandoverWizard(p: HandoverProps) {
     const init = {} as Record<ZoneId, ZoneState>;
     for (const z of ZONES) {
       const v = p.saved[`${k}_z_${z.id}`] ?? '';
-      init[z.id] = v === 'RAS' ? { s: 'ok', note: '' } : v ? { s: 'ko', note: v } : { s: '', note: '' };
+      // « voir photo » : la photo n'a pas été gardée (parcours interrompu), il faudra la reprendre ou décrire le défaut.
+      init[z.id] = v === 'RAS' ? { s: 'ok', note: '' } : v === 'voir photo' ? { s: 'ko', note: '' } : v ? { s: 'ko', note: v } : { s: '', note: '' };
     }
     return init;
   });
@@ -167,6 +173,8 @@ export function HandoverWizard(p: HandoverProps) {
   // Après reprise d'un brouillon, les cadres de signature sont recréés avec le tracé retrouvé.
   const [sigKey, setSigKey] = useState(0);
   const [fuelFee, setFuelFee] = useState(p.saved.dc_carburant ?? '');
+  const [chargeLate, setChargeLate] = useState(true);
+  const [otherWhy, setOtherWhy] = useState(p.saved.dc_autres_motif ?? '');
   const [otherFee, setOtherFee] = useState(p.saved.dc_autres ?? '');
 
   const kmNum = /^\d{1,7}$/.test(km) ? Number(km) : null;
@@ -174,7 +182,8 @@ export function HandoverWizard(p: HandoverProps) {
   const driven = !dep && kmNum !== null && p.departureKm !== null ? kmNum - p.departureKm : null;
   const extraKm = driven !== null && p.includedKm !== null ? Math.max(0, driven - p.includedKm) : null;
   const extraKmFee = extraKm !== null && p.extraKmCents !== null ? extraKm * p.extraKmCents : 0;
-  const totalDue = extraKmFee + cents(fuelFee) + cents(otherFee);
+  const lateFee = !dep && chargeLate ? p.lateDays * p.pricePerDayCents : 0;
+  const totalDue = extraKmFee + lateFee + cents(fuelFee) + cents(otherFee);
   const zonePhotos = (id: ZoneId) => photos.filter((ph) => ph.zone === id);
   const zoneOk = (id: ZoneId) => zones[id].s === 'ok' || (zones[id].s === 'ko' && (zones[id].note.trim().length > 0 || zonePhotos(id).length > 0));
   const defects = ZONES.filter((z) => zones[z.id].s === 'ko');
@@ -195,7 +204,7 @@ export function HandoverWizard(p: HandoverProps) {
   type Step = { id: string; title: string; help: string; ok: boolean; why?: string };
   const steps: Step[] = dep
     ? [
-        { id: 'paiement', title: 'Paiement et caution', help: 'Tout doit être réglé avant de remettre les clés.', ok: p.moneyBlockers.length === 0, why: 'Régularisez le paiement ou la caution sur la fiche, puis revenez ici.' },
+        { id: 'paiement', title: 'Paiement et caution', help: 'Tout doit être réglé avant de remettre les clés.', ok: p.moneyBlockers.length === 0, why: 'Régularisez ce point sur la fiche, puis revenez ici.' },
         { id: 'client', title: 'Papiers du client', help: 'Contrôlez les originaux, pas des photos.', ok: license && idDoc, why: 'Les deux pièces doivent être vérifiées.' },
         { id: 'km', title: 'Kilométrage', help: 'Relevez le compteur du véhicule.', ok: kmOk, why: 'Saisissez le kilométrage affiché au compteur.' },
         { id: 'carburant', title: 'Carburant', help: 'Niveau de la jauge au départ.', ok: !!fuel, why: 'Choisissez le niveau de carburant.' },
@@ -230,6 +239,8 @@ export function HandoverWizard(p: HandoverProps) {
       const raw = sessionStorage.getItem(draftKey);
       if (raw) {
         const dft = JSON.parse(raw);
+        // Le contrat a été modifié ailleurs depuis ce brouillon : on repart de la version enregistrée.
+        if (dft.rev !== p.rev) throw new Error('brouillon périmé');
         if (typeof dft.km === 'string') setKm(dft.km);
         if (typeof dft.fuel === 'string') setFuel(dft.fuel);
         if (Array.isArray(dft.clean)) setClean(dft.clean);
@@ -252,7 +263,7 @@ export function HandoverWizard(p: HandoverProps) {
   useEffect(() => {
     if (!restored.current) return;
     try {
-      sessionStorage.setItem(draftKey, JSON.stringify({ step, km, fuel, clean, equip, zones, license, idDoc, fuelFee, otherFee, sigClient, sigAgency }));
+      sessionStorage.setItem(draftKey, JSON.stringify({ rev: p.rev, step, km, fuel, clean, equip, zones, license, idDoc, fuelFee, otherFee, sigClient, sigAgency }));
     } catch {
       /* quota ou stockage indisponible */
     }
@@ -260,16 +271,28 @@ export function HandoverWizard(p: HandoverProps) {
   // Libère les aperçus de photos en quittant la page.
   useEffect(() => () => photos.forEach((ph) => URL.revokeObjectURL(ph.url)), []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const [photoError, setPhotoError] = useState('');
   const addPhotos = async (files: FileList | null, zone: ZoneId) => {
     if (!files?.length) return;
     setPhotoBusy(true);
-    const next = [...photos];
+    setPhotoError('');
     for (const file of Array.from(files)) {
-      if (next.length >= 10 || next.filter((ph) => ph.zone === zone).length >= 2) break;
       const blob = await shrink(file);
-      if (blob) next.push({ blob, url: URL.createObjectURL(blob), zone });
+      if (!blob) {
+        setPhotoError('Cette photo n’a pas pu être lue. Réessayez, ou décrivez le défaut par écrit.');
+        continue;
+      }
+      // Limites vérifiées au moment de l'ajout (une photo a pu être retirée pendant la préparation) :
+      // 2 par face, 10 en tout, et un envoi total qui reste léger même en 4G.
+      setPhotos((list) => {
+        if (list.length >= 10 || list.filter((ph) => ph.zone === zone).length >= 2) return list;
+        if (list.reduce((sum, ph) => sum + ph.blob.size, 0) + blob.size > 3_200_000) {
+          setPhotoError('Trop de photos pour un seul envoi : retirez-en une, ou ajoutez le reste depuis la fiche.');
+          return list;
+        }
+        return [...list, { blob, url: URL.createObjectURL(blob), zone }];
+      });
     }
-    setPhotos(next);
     setPhotoBusy(false);
   };
 
@@ -279,11 +302,7 @@ export function HandoverWizard(p: HandoverProps) {
     if (!last || firstBad !== -1 || pending) return;
     const fd = new FormData(e.currentTarget);
     for (const z of ZONES) zonePhotos(z.id).forEach((ph, i) => fd.append('photos', new File([ph.blob], `${z.label} ${i + 1}.jpg`, { type: 'image/jpeg' })));
-    try {
-      sessionStorage.removeItem(draftKey);
-    } catch {
-      /* rien à effacer */
-    }
+    // Le brouillon n'est effacé qu'une fois le départ (ou le retour) réellement enregistré : voir l'écran de confirmation.
     startTransition(() => formAction(fd));
   };
 
@@ -339,6 +358,8 @@ export function HandoverWizard(p: HandoverProps) {
           <input type="hidden" name="f.dc_km_supp" value={extraKm ?? ''} />
           <input type="hidden" name="f.dc_km_montant" value={extraKmFee ? (extraKmFee / 100).toFixed(2).replace('.', ',') : ''} />
           <input type="hidden" name="f.dc_total" value={totalDue ? (totalDue / 100).toFixed(2).replace('.', ',') : ''} />
+          <input type="hidden" name="f.dc_jours" value={lateFee ? (lateFee / 100).toFixed(2).replace('.', ',') : ''} />
+          {chargeLate && p.lateDays > 0 && <input type="hidden" name="chargeLate" value="on" />}
         </>
       )}
 
@@ -368,7 +389,7 @@ export function HandoverWizard(p: HandoverProps) {
           <div {...show('paiement')} className={panel}>
             {p.moneyBlockers.length === 0 ? (
               <p className="flex items-center gap-3 rounded-2xl border-2 border-ink bg-lime/25 px-4 py-4 text-base font-bold">
-                <Tick on /> Location réglée et caution en règle.
+                <Tick on /> Location réglée, caution en règle, véhicule à l’agence.
               </p>
             ) : (
               <>
@@ -497,6 +518,11 @@ export function HandoverWizard(p: HandoverProps) {
                       ))}
                     </ul>
                   )}
+                  {photoError && (
+                    <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-sm font-semibold text-red-900">
+                      {photoError}
+                    </p>
+                  )}
                   {mine.length < 2 && photos.length < 10 && (
                     <label className="btn btn-outline btn-lg w-full cursor-pointer">
                       {photoBusy ? 'Préparation de la photo…' : mine.length ? 'Prendre une autre photo' : 'Prendre une photo'}
@@ -536,7 +562,19 @@ export function HandoverWizard(p: HandoverProps) {
                   {extraKm && p.extraKmCents !== null ? <span className="block text-sm font-semibold text-muted">{euro(extraKmFee)}</span> : null}
                 </dd>
               </div>
+              {p.lateDays > 0 && (
+                <div className="flex justify-between gap-3 py-3 text-base">
+                  <dt>
+                    Retard à la restitution
+                    <span className="block text-sm text-muted">
+                      {p.lateDays} jour{p.lateDays > 1 ? 's' : ''} entamé{p.lateDays > 1 ? 's' : ''} au-delà de la durée prévue
+                    </span>
+                  </dt>
+                  <dd className="text-right font-bold">{chargeLate ? euro(p.lateDays * p.pricePerDayCents) : 'non facturé'}</dd>
+                </div>
+              )}
             </dl>
+            {p.lateDays > 0 && <Toggle name="hw-late" label={`Facturer le retard (${euro(p.lateDays * p.pricePerDayCents)})`} hint="Décochez pour un geste commercial" checked={chargeLate} onChange={setChargeLate} />}
             {(
               [
                 ['hw-fuelfee', 'f.dc_carburant', 'Carburant manquant (€)', p.departureFuel && fuel && p.departureFuel !== fuel ? `Départ : ${p.departureFuel} · retour : ${fuel}` : 'Laissez vide si le niveau est le même qu’au départ', fuelFee, setFuelFee],
@@ -551,17 +589,25 @@ export function HandoverWizard(p: HandoverProps) {
                 <p className="mt-1 text-sm text-muted">{hint}</p>
               </div>
             ))}
+            {cents(otherFee) > 0 && (
+              <div>
+                <label htmlFor="hw-otherwhy" className="block text-sm font-bold tracking-wide text-muted uppercase">
+                  Motif des autres frais
+                </label>
+                <input id="hw-otherwhy" name="f.dc_autres_motif" value={otherWhy} onChange={(e) => setOtherWhy(e.target.value.slice(0, 80))} autoComplete="off" placeholder="Ex. nettoyage, sangle manquante" className="input mt-1 h-12 text-base" />
+              </div>
+            )}
             <p className={`flex items-baseline justify-between gap-3 rounded-2xl px-4 py-4 ${totalDue ? 'bg-amber-50 text-amber-950' : 'bg-lime/25'}`}>
               <span className="text-base font-bold">Total dû par le client</span>
               <span className="font-display text-3xl font-extrabold">{euro(totalDue)}</span>
             </p>
-            {totalDue > 0 && <p className="text-sm text-muted">Ce montant est noté sur l’état des lieux. Il s’encaisse ensuite sur la fiche de la réservation (paiement ou retenue sur la caution).</p>}
+            {totalDue > 0 && <p className="text-sm text-muted">En validant le retour, ces frais s’ajoutent au reste dû de la réservation. Vous les encaissez ensuite sur la fiche (carte, espèces ou retenue sur la caution) ; le client peut aussi les régler depuis son lien de suivi.</p>}
           </div>
         )}
 
         <div {...show('signatures')} className={panel}>
-          <SignaturePad key={`c${sigKey}`} name={`f.sig_${k}_locataire`} label={`Le client — ${p.customer}`} hint="Signez avec le doigt dans le cadre" initial={sigClient} onChange={setSigClient} height={130} className="bg-white" />
-          <SignaturePad key={`a${sigKey}`} name={`f.sig_${k}_loueur`} label="L’agence" hint="Signez avec le doigt dans le cadre" initial={sigAgency} onChange={setSigAgency} height={130} className="bg-white" />
+          <SignaturePad key={`c${sigKey}`} name={`f.sig_${k}_locataire`} label={`Le client — ${p.customer}`} hint="Signez avec le doigt dans le cadre" initial={sigClient} onChange={setSigClient} className="bg-white" />
+          <SignaturePad key={`a${sigKey}`} name={`f.sig_${k}_loueur`} label="L’agence" hint="Signez avec le doigt dans le cadre" initial={sigAgency} onChange={setSigAgency} className="bg-white" />
           <p className="text-xs text-muted">
             {dep
               ? 'En signant, le client reconnaît avoir reçu le véhicule dans l’état décrit et accepte les conditions générales de location.'

@@ -37,6 +37,7 @@ const LEGEND: [string, string][] = [
   ['bg-amber-300', 'À valider'],
   ['bg-ink', 'Confirmée'],
   ['bg-sky-600', 'En cours'],
+  ['bg-red-600', 'En retard'],
   ['bg-slate-200', 'Terminée'],
   ['bg-red-200', 'Blocage'],
 ];
@@ -186,7 +187,7 @@ export default async function PlanningPage({ searchParams }: { searchParams: Pro
 
             {rowsShown.length === 0 && <p className="px-4 py-8 text-center text-sm text-muted">Aucun véhicule ni client ne correspond à « {search} ».</p>}
             {rowsShown.map((v) => {
-              const res = shown.filter((r) => r.vehicleId === v.id && r.startUtc < to && r.endUtc > from);
+              const res = shown.filter((r) => r.vehicleId === v.id && r.startUtc < to && (r.endUtc > from || (r.status === 'en_cours' && !r.return && now > from)));
               const blocks = db.blocks.filter((b) => b.vehicleId === v.id && b.startUtc < to && b.endUtc > from);
               const busy = busyNow(v.id);
               return (
@@ -223,18 +224,22 @@ export default async function PlanningPage({ searchParams }: { searchParams: Pro
                         );
                       })}
                     </div>
-                    {res.map((r) => (
+                    {res.map((r) => {
+                      // Location en retard : la barre s'étire jusqu'à maintenant, le véhicule n'est pas rentré.
+                      const overdue = r.status === 'en_cours' && !r.return && r.endUtc < now;
+                      return (
                       <Link
                         key={r.id}
                         href={`/admin/reservations/${r.id}`}
-                        style={bar(r.startUtc, r.endUtc)}
-                        title={`${r.number} · ${r.customer.name} · ${fmtShortDateTime(r.startUtc)} → ${fmtShortDateTime(r.endUtc)}`}
-                        className={`absolute top-2.5 z-10 flex h-9 items-center gap-1.5 overflow-hidden px-2 text-xs font-semibold whitespace-nowrap shadow-sm transition hover:brightness-95 hover:shadow ${r.startUtc < from ? 'rounded-l-none' : 'rounded-l-lg'} ${r.endUtc > to ? 'rounded-r-none' : 'rounded-r-lg'} ${BAR[r.status] ?? 'bg-ink text-white'}`}
+                        style={bar(r.startUtc, overdue ? now : r.endUtc)}
+                        title={`${r.number} · ${r.customer.name} · ${fmtShortDateTime(r.startUtc)} → ${fmtShortDateTime(r.endUtc)}${overdue ? ' · EN RETARD' : ''}`}
+                        className={`absolute top-2.5 z-10 flex h-9 items-center gap-1.5 overflow-hidden px-2 text-xs font-semibold whitespace-nowrap shadow-sm transition hover:brightness-95 hover:shadow ${r.startUtc < from ? 'rounded-l-none' : 'rounded-l-lg'} ${r.endUtc > to ? 'rounded-r-none' : 'rounded-r-lg'} ${overdue ? 'bg-red-600 text-white' : (BAR[r.status] ?? 'bg-ink text-white')}`}
                       >
                         <span className="font-mono text-[11px] opacity-80">{r.number.slice(-4)}</span>
-                        <span className="truncate">{r.customer.name}</span>
+                        <span className="truncate">{overdue ? `En retard · ${r.customer.name}` : r.customer.name}</span>
                       </Link>
-                    ))}
+                      );
+                    })}
                     {blocks.map((b) => (
                       <span
                         key={b.id}

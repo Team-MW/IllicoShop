@@ -335,7 +335,7 @@ export default async function ContractPage({ params }: { params: Promise<{ id: s
               {q.lines.map((l) => (
                 <tr key={l.optionId} className="border-b border-ink/15">
                   <td className="py-1">
-                    Option : {l.label} ({l.mode === 'jour' ? `${euro(l.unitCents)} / jour` : 'forfait'})
+                    {l.optionId.startsWith('retour_') ? `Frais de retour : ${l.label}` : `Option : ${l.label} (${l.mode === 'jour' ? `${euro(l.unitCents)} / jour` : 'forfait'})`}
                   </td>
                   <td className="py-1 text-right">{euro(l.totalCents)}</td>
                 </tr>

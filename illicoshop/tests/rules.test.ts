@@ -99,5 +99,9 @@ test('recherche de véhicule : modèle, catégorie et caractéristiques, sans ac
   assert.deepEqual(find('ab123cd'), []);
   assert.deepEqual(find('ab123cd', true), ['U01']);
   assert.deepEqual(find('AB-123', true), ['U01']);
-  assert.ok(find('brouillon', true).includes('R01') && !find('brouillon').includes('R01'));
+  assert.ok(find('brouillon', true).includes('R01') && !find('brouillon').includes('R01'));  // Réservations : numéro partiel, téléphone, premières lettres pendant la frappe.
+  const { matches } = await import('../src/lib/search');
+  const row = fold('IS-2026-0042 0042 Karim Benali karim@exemple.fr 07 98 76 54 32 0798765432 Peugeot Boxer U03 Confirmée');
+  for (const q of ['42', '042', '0798', 'be', 'ben', 'enali', 'karim boxer', 'u03']) assert.equal(matches(row, q), true, q);
+  for (const q of ['99', 'x', 'a', 'en', 'durand']) assert.equal(matches(row, q), false, q);
 });

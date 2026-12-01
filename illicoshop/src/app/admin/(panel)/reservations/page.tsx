@@ -23,7 +23,7 @@ export default async function ReservationsPage({ searchParams }: { searchParams:
   const counts = db.reservations.reduce<Record<string, number>>((acc, r) => ((acc[r.status] = (acc[r.status] ?? 0) + 1), acc), {});
   const statusHref = (s: string) => `/admin/reservations?${new URLSearchParams({ ...(q ? { q } : {}), ...(s ? { statut: s } : {}) })}`;
   const rows = db.reservations
-    .filter((r) => (!statut || r.status === statut) && (!q || matches(fold([r.number, r.number.slice(-4), r.customer.name, r.customer.email, r.customer.phone, r.customer.phone.replace(/\D/g, ''), r.vehicleName, r.vehicleId, STATUS_LABEL[r.status], fmtShortDateTime(r.startUtc), r.internalNote ?? ''].join(' ')), q)))
+    .filter((r) => (!statut || r.status === statut) && (!q || matches(fold([r.number, r.number.slice(-4), r.customer.name, r.customer.email, r.customer.phone, r.customer.phone.replace(/\D/g, ''), r.vehicleName, r.vehicleId, STATUS_LABEL[r.status], r.internalNote ?? ''].join(' ')), q)))
     .sort((a, b) => b.createdAt - a.createdAt)
     .slice(0, 200);
 

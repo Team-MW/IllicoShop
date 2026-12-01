@@ -126,7 +126,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         {published.length > 0 && (
           <div id="recherche-vehicules" className="mb-6 flex scroll-mt-24 flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
             <Suspense fallback={<div className="h-12 flex-1 rounded-xl border border-line bg-white" />}>
-              <SearchBox placeholder="Modèle, volume, hayon, permis…" label="Rechercher un véhicule" className="min-w-0 flex-1 sm:max-w-md" />
+              <SearchBox placeholder="Modèle, volume, hayon, permis…" label="Rechercher un véhicule" anchor="recherche-vehicules" className="min-w-0 flex-1 sm:max-w-md" />
             </Suspense>
             <p className="text-sm text-muted" aria-live="polite">
               {vehicles.length} véhicule{vehicles.length > 1 ? 's' : ''}

@@ -35,16 +35,17 @@ export function vehicleHaystack(v: Vehicle, opts: { internal?: boolean } = {}): 
 
 /**
  * Chaque mot de la recherche doit se retrouver (« boxer 12 m3 », « permis c hayon »…) :
- * - un mot très court (1 ou 2 caractères, ex. « c », « 12 ») doit correspondre à un mot entier, sinon « c » ramènerait tout ;
- * - un mot de 3 caractères doit commencer un mot ;
- * - à partir de 4 caractères, il peut se trouver n'importe où (« urand » trouve « Durand »).
+ * - une suite de chiffres se cherche n'importe où (« 42 » trouve IS-2026-0042, « 0798 » un téléphone) ;
+ * - une lettre seule doit être un mot entier, sinon « c » ramènerait tout le parc ;
+ * - deux ou trois lettres doivent commencer un mot (la liste se resserre dès les premières lettres tapées) ;
+ * - à partir de quatre caractères, le mot peut se trouver n'importe où (« urand » trouve « Durand »).
  */
 export function matches(haystack: string, query: string): boolean {
   const hay = ` ${haystack} `;
   return fold(query)
     .split(' ')
     .filter(Boolean)
-    .every((w) => (w.length <= 2 ? hay.includes(` ${w} `) : w.length === 3 ? hay.includes(` ${w}`) : hay.includes(w)));
+    .every((w) => (/^\d+$/.test(w) || w.length >= 4 ? hay.includes(w) : w.length === 1 ? hay.includes(` ${w} `) : hay.includes(` ${w}`)));
 }
 
 export const vehicleMatches = (v: Vehicle, query: string, opts: { internal?: boolean } = {}) => !query.trim() || matches(vehicleHaystack(v, opts), query);

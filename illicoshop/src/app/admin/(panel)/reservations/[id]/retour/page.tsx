@@ -6,7 +6,9 @@ import { HandoverWizard } from '@/components/HandoverWizard';
 import { Panel } from '@/components/admin';
 import { requireUser } from '@/lib/auth';
 import { getStore } from '@/lib/db';
+import { computeTotals } from '@/lib/finance';
 import { STATUS_LABEL } from '@/lib/format';
+import { lateDays } from '@/lib/services';
 
 export const metadata: Metadata = { title: 'Retour du véhicule' };
 
@@ -18,7 +20,7 @@ export default async function ReturnPage({ params, searchParams }: { params: Pro
   const res = db.reservations.find((r) => r.id === id);
   if (!res) notFound();
   const sp = await searchParams;
-  if (sp.ok && res.return) return <HandoverDone mode="retour" id={res.id} line={`${res.vehicleId} ${res.vehicleName} · ${res.customer.name} · ${res.number}`} failedPhotos={Math.min(6, Number(sp.photos) || 0)} due={res.contract?.fields?.dc_total ?? null} />;
+  if (sp.ok && res.return) return <HandoverDone mode="retour" id={res.id} line={`${res.vehicleId} ${res.vehicleName} · ${res.customer.name} · ${res.number}`} failedPhotos={Math.min(10, Number(sp.photos) || 0)} due={computeTotals(res, db.payments).dueCents > 0 ? (computeTotals(res, db.payments).dueCents / 100).toFixed(2).replace('.', ',').replace(',00', '') : null} />;
   if (res.status !== 'en_cours' || !res.departure) {
     return (
       <Panel className="mx-auto max-w-lg text-center">
@@ -48,7 +50,10 @@ export default async function ReturnPage({ params, searchParams }: { params: Pro
       departureFuel={res.departure.fuel}
       includedKm={res.quote.includedKm}
       extraKmCents={res.quote.extraKmCents}
+      lateDays={lateDays(res, Date.now())}
+      pricePerDayCents={res.quote.pricePerDayCents}
       saved={res.contract?.fields ?? {}}
+      rev={res.contract?.filledAt ?? 0}
     />
   );
 }

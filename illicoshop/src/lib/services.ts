@@ -36,6 +36,7 @@ import {
   type User,
   type Vehicle,
   type VehicleCategory,
+  type QuoteLine,
 } from './types';
 
 // Toute la logique métier passe par ce fichier. Les permissions sont vérifiées
@@ -985,7 +986,7 @@ export async function saveContractFields(resId: string, input: Record<string, st
     if (!value) continue;
     if (key.startsWith('sig_')) {
       // Tracé de signature : uniquement des segments « M x y » / « L x y ».
-      if (value.length > 40_000 || !/^[ML0-9. ]+$/.test(value)) throw new AppError('Signature illisible : effacez-la et recommencez.');
+      if (value.length > 12_000 || !/^[ML0-9. ]+$/.test(value)) throw new AppError('Signature illisible : effacez-la et recommencez.');
       posted[key] = value;
     } else posted[key] = value.slice(0, key.endsWith('_obs') ? 1000 : 200);
   }
@@ -1018,12 +1019,19 @@ function assertKmFuel(km: number, fuel: string) {
   if (!fuel.trim()) throw new AppError('Indiquez le niveau de carburant.');
 }
 
+/** Le véhicule est-il encore dehors avec un autre client ? (location en cours, pas encore rendue) */
+export function vehicleStillOut(db: Db, res: Reservation): Reservation | null {
+  return db.reservations.find((r) => r.id !== res.id && r.vehicleId === res.vehicleId && r.status === 'en_cours' && !r.return) ?? null;
+}
+
 export async function recordDeparture(resId: string, input: { km: number; fuel: string }, actor: string): Promise<void> {
   await getStore().tx((db) => {
     const res = getRes(db, resId);
     if (res.status !== 'confirmee') throw new AppError('Le départ n’est possible que pour une réservation confirmée.');
     const blockers = departureBlockers(res, db.payments, db.deposits, Date.now());
     if (blockers.length) throw new AppError(`Départ refusé. ${blockers.join(' ')}`);
+    const out = vehicleStillOut(db, res);
+    if (out) throw new AppError(`Départ refusé. Le véhicule n’est pas encore rentré : enregistrez d’abord le retour de la location ${out.number} (${out.customer.name}).`);
     assertKmFuel(input.km, input.fuel);
     res.departure = { atUtc: Date.now(), km: input.km, fuel: input.fuel.trim(), by: actor };
     pushStatus(res, 'en_cours', actor);
@@ -1031,15 +1039,56 @@ export async function recordDeparture(resId: string, input: { km: number; fuel: 
   });
 }
 
-export async function recordReturn(resId: string, input: { km: number; fuel: string; notes: string }, actor: string): Promise<void> {
-  await getStore().tx((db) => {
+/** Jours de retard à la restitution : tranches de 24 h entamées au-delà de la durée prévue (une marge d'une heure est tolérée). */
+export function lateDays(res: Pick<Reservation, 'startUtc' | 'endUtc' | 'quote'>, now: number): number {
+  if (now <= res.endUtc + HOUR) return 0;
+  return Math.max(0, billableDays(res.startUtc, now) - res.quote.days);
+}
+
+export interface ReturnCharges {
+  /** Facturer les jours de retard calculés par le serveur. */
+  lateDays?: boolean;
+  fuelCents?: number;
+  otherCents?: number;
+  otherLabel?: string;
+}
+
+/**
+ * Retour du véhicule. Les frais constatés (kilomètres supplémentaires, jours de retard, carburant manquant, autres frais)
+ * s'ajoutent au prix de la location : le reste dû apparaît sur la fiche et sur le suivi du client, et la clôture
+ * reste impossible tant qu'il n'est pas réglé. Les kilomètres et les jours de retard sont calculés ici, pas par l'écran.
+ */
+export async function recordReturn(resId: string, input: { km: number; fuel: string; notes: string; charges?: ReturnCharges }, actor: string): Promise<{ addedCents: number }> {
+  return getStore().tx((db) => {
     const res = getRes(db, resId);
     if (res.status !== 'en_cours' || !res.departure) throw new AppError('Le retour n’est possible que pour une location en cours.');
     assertKmFuel(input.km, input.fuel);
     if (input.km < res.departure.km) throw new AppError('Le kilométrage de retour est inférieur à celui du départ.');
-    res.return = { atUtc: Date.now(), km: input.km, fuel: input.fuel.trim(), notes: input.notes.trim().slice(0, 2000), by: actor };
-    pushStatus(res, 'terminee', actor);
-    audit(db, actor, 'reservation.retour', res.number, `${input.km} km · carburant ${input.fuel}`);
+    const now = Date.now();
+    const added: QuoteLine[] = [];
+    const add = (id: string, label: string, cents: number) => {
+      if (!Number.isInteger(cents) || cents < 0 || cents > 2_000_000) throw new AppError(`${label} : montant invalide.`);
+      if (cents > 0) added.push({ optionId: id, label, mode: 'forfait', unitCents: cents, totalCents: cents });
+    };
+    if (input.charges) {
+      const c = input.charges;
+      const extraKm = res.quote.includedKm === null ? 0 : Math.max(0, input.km - res.departure.km - res.quote.includedKm);
+      if (extraKm > 0 && res.quote.extraKmCents !== null) add('retour_km', `Kilomètres supplémentaires (${extraKm} km)`, extraKm * res.quote.extraKmCents);
+      const late = lateDays(res, now);
+      if (c.lateDays && late > 0) add('retour_retard', `Retard à la restitution (${late} jour${late > 1 ? 's' : ''})`, late * res.quote.pricePerDayCents);
+      add('retour_carburant', 'Carburant manquant', c.fuelCents ?? 0);
+      add('retour_autres', (c.otherLabel ?? '').trim().slice(0, 80) || 'Autres frais', c.otherCents ?? 0);
+    }
+    const addedCents = added.reduce((sum, l) => sum + l.totalCents, 0);
+    if (added.length) {
+      const lines = [...res.quote.lines.filter((l) => !added.some((n) => n.optionId === l.optionId)), ...added];
+      const optionsCents = lines.reduce((sum, l) => sum + l.totalCents, 0);
+      res.quote = { ...res.quote, lines, optionsCents, totalCents: res.quote.rentalCents + optionsCents };
+    }
+    res.return = { atUtc: now, km: input.km, fuel: input.fuel.trim(), notes: input.notes.trim().slice(0, 2000), by: actor };
+    pushStatus(res, 'terminee', actor, addedCents ? `Frais de retour : ${euros(addedCents)}` : undefined);
+    audit(db, actor, 'reservation.retour', res.number, `${input.km} km · carburant ${input.fuel}${addedCents ? ` · frais ${euros(addedCents)}` : ''}`);
+    return { addedCents };
   });
 }
 

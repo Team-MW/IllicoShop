@@ -13,6 +13,7 @@ delete process.env.STRIPE_SECRET_KEY;
 
 import { getStore, PostgresStore } from '../src/lib/db';
 import { getFile, sniffMime } from '../src/lib/files';
+import { computeTotals } from '../src/lib/finance';
 import * as svc from '../src/lib/services';
 import { DAY } from '../src/lib/time';
 
@@ -209,4 +210,52 @@ test('mode table SQL : initialisation, reprise des données, aucune écriture pe
   } finally {
     missing.close();
   }
+});
+
+test('retour : frais ajoutés au reste dû (km, retard, carburant), départ bloqué tant que le véhicule précédent n’est pas rentré', async () => {
+  const mk = async (startUtc: number, days: number, email: string) => {
+    const r = await svc.createReservation({ vehicleId: 'U05', startUtc, endUtc: startUtc + days * DAY, optionIds: [], customer: { name: 'Client Retour', email, phone: '06 00 00 00 01', licenseNumber: 'X' }, idempotencyKey: null, source: 'agence', actor: 'agent@test', depositOverrideCents: 0, pricePerDayOverrideCents: 10000 });
+    await svc.recordManualPayment(r.id, { amountCents: r.quote.totalCents, means: 'especes', note: '' }, 'agent@test');
+    await svc.updateDossier(r.id, { licenseChecked: true, idChecked: true }, 'agent@test');
+    await svc.setContractSigned(r.id, true, 'agent@test');
+    return r;
+  };
+  const get = async (id: string) => (await getStore().read()).reservations.find((r) => r.id === id)!;
+  const a = await mk(Date.now() + DAY, 1, 'a@example.org');
+  const b = await mk(Date.now() + 3 * DAY, 1, 'b@example.org');
+  // 100 km inclus, 0,50 € le km supplémentaire.
+  await getStore().tx((d) => void Object.assign(d.reservations.find((r) => r.id === a.id)!.quote, { includedKm: 100, extraKmCents: 50 }));
+  await svc.recordDeparture(a.id, { km: 1000, fuel: 'Plein' }, 'agent@test');
+  // Le client suivant ne peut pas partir avec un véhicule qui n'est pas rentré.
+  assert.equal(svc.vehicleStillOut(await getStore().read(), await get(b.id))?.number, a.number);
+  await assert.rejects(svc.recordDeparture(b.id, { km: 1300, fuel: 'Plein' }, 'agent@test'), /pas encore rentré/);
+  // Retard : une heure de marge, puis chaque tranche de 24 h entamée compte.
+  const cur = await get(a.id);
+  assert.equal(svc.lateDays(cur, cur.endUtc + 30 * 60_000), 0);
+  assert.equal(svc.lateDays(cur, cur.endUtc + 2 * 3_600_000), 1);
+  assert.equal(svc.lateDays(cur, cur.endUtc + DAY + 2 * 3_600_000), 2);
+  // Rendu avec 2 h de retard, 250 km parcourus (150 de trop), carburant manquant et un nettoyage.
+  await getStore().tx((d) => {
+    const r = d.reservations.find((x) => x.id === a.id)!;
+    r.startUtc = Date.now() - DAY - 2 * 3_600_000;
+    r.endUtc = Date.now() - 2 * 3_600_000;
+  });
+  await assert.rejects(svc.recordReturn(a.id, { km: 1250, fuel: '1/2', notes: '', charges: { fuelCents: -5 } }, 'agent@test'), /montant invalide/);
+  const out = await svc.recordReturn(a.id, { km: 1250, fuel: '1/2', notes: 'RAS', charges: { lateDays: true, fuelCents: 2500, otherCents: 1500, otherLabel: 'Nettoyage' } }, 'agent@test');
+  assert.equal(out.addedCents, 150 * 50 + 10000 + 2500 + 1500);
+  const done = await get(a.id);
+  assert.deepEqual(done.quote.lines.map((l) => [l.optionId, l.totalCents]), [['retour_km', 7500], ['retour_retard', 10000], ['retour_carburant', 2500], ['retour_autres', 1500]]);
+  assert.equal(done.quote.lines[3].label, 'Nettoyage');
+  assert.equal(done.quote.totalCents, 10000 + 21500);
+  assert.equal(computeTotals(done, (await getStore().read()).payments).dueCents, 21500);
+  // La clôture attend le règlement des frais ; une fois le véhicule rentré, le client suivant peut partir.
+  await assert.rejects(svc.closeReservation(a.id, 'agent@test'), /reste/);
+  await svc.recordManualPayment(a.id, { amountCents: 21500, means: 'especes', note: 'frais de retour' }, 'agent@test');
+  await svc.closeReservation(a.id, 'agent@test');
+  await getStore().tx((d) => void (d.reservations.find((x) => x.id === b.id)!.startUtc = Date.now() + 3_600_000));
+  await svc.recordDeparture(b.id, { km: 1250, fuel: '1/2' }, 'agent@test');
+  // Retour sans frais : le prix ne bouge pas.
+  const free = await svc.recordReturn(b.id, { km: 1300, fuel: '1/2', notes: '', charges: { lateDays: true } }, 'agent@test');
+  assert.equal(free.addedCents, 0);
+  assert.equal((await get(b.id)).quote.totalCents, 10000);
 });

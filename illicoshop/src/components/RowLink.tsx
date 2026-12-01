@@ -12,7 +12,6 @@ export function RowLink({ href, children, className = '' }: { href: string; chil
   return (
     <tr
       className={`cursor-pointer transition hover:bg-paper ${className}`}
-      onMouseEnter={() => router.prefetch(href)}
       onClick={(e) => {
         if ((e.target as HTMLElement).closest('a, button, input, select, label')) return;
         if (window.getSelection()?.toString()) return;
