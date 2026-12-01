@@ -114,7 +114,7 @@
 /* Impression du contrat : page A4 sobre, sans l'habillage de l'espace agence. */
 @page {
   size: A4;
-  margin: 14mm;
+  margin: 12mm;
 }
 @media print {
   body {
@@ -125,7 +125,12 @@
     border: 0 !important;
     padding: 0 !important;
     max-width: none !important;
-    font-size: 10.5pt;
+    font-size: 9pt;
+    line-height: 1.35;
+    overflow: visible !important;
+  }
+  .contract-sheet .contract-terms {
+    font-size: 8.5pt;
   }
   .contract-sheet section {
     break-inside: avoid;

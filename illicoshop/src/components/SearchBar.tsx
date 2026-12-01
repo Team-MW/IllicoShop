@@ -212,9 +212,9 @@ export function SearchBar({
       <div className="rounded-2xl rounded-tl-none bg-white p-2.5 shadow-[0_18px_40px_-18px_rgb(12_18_34/0.45)] ring-1 ring-ink/5 sm:p-3">
         {tab === 'chauffeur' ? (
           <div className="flex flex-col items-start gap-4 rounded-lg bg-paper p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
-            <p className="text-sm leading-relaxed text-ink/80">Vous ne souhaitez pas conduire ? Décrivez votre trajet : l’agence vous répond avec une proposition. Aucun prix n’est calculé automatiquement.</p>
+            <p className="text-sm leading-relaxed text-ink/80">Vous ne souhaitez pas conduire ? Appelez l’agence et décrivez votre trajet : elle vous propose un véhicule, un chauffeur et un prix.</p>
             <Link href="/avec-chauffeur" className="btn btn-dark shrink-0">
-              Faire une demande <Icon name="arrow" className="size-4" />
+              Appeler l’agence <Icon name="arrow" className="size-4" />
             </Link>
           </div>
         ) : (

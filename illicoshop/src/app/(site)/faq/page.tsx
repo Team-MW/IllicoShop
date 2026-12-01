@@ -23,7 +23,7 @@ const FAQ: [string, string][] = [
   ['Quel utilitaire choisir pour un déménagement ?', 'À titre indicatif : un fourgon pour un studio ou un deux-pièces, un camion caisse avec hayon pour un logement plus grand ou des objets lourds. Notre guide « Quel utilitaire choisir ? » donne des repères de volume.'],
   ['Où se trouve l’agence ?', 'Dans l’ouest de l’agglomération de Toulouse, au 3 rue Émile Baudot (31770 Colomiers). Le retrait et le retour des véhicules se font à cette adresse.'],
   ['Que signifie « tarif sur demande » ?', 'Certains véhicules ne sont pas encore réservables en ligne. Contactez l’agence : elle vous indique leur tarif et leur disponibilité sur vos dates.'],
-  ['Puis-je louer avec un chauffeur ?', 'Oui, sur demande. Remplissez le formulaire « Avec chauffeur » : l’agence vous répond avec une proposition adaptée.'],
+  ['Puis-je louer avec un chauffeur ?', 'Oui, sur demande. Appelez l’agence au numéro indiqué sur la page « Avec chauffeur » : elle vous propose un véhicule, un chauffeur et un prix.'],
 ];
 
 export default function FaqPage() {

@@ -231,9 +231,9 @@ export default async function HomePage() {
             <Icon name="users" />
           </span>
           <h2 className="text-2xl font-extrabold">Besoin d’un chauffeur ?</h2>
-          <p className="text-sm leading-relaxed text-muted">Livraison, transport de matériel, déménagement : décrivez votre trajet et l’agence revient vers vous avec une proposition sur mesure.</p>
+          <p className="text-sm leading-relaxed text-muted">Livraison, transport de matériel, déménagement : appelez l’agence, décrivez votre trajet et recevez une proposition sur mesure.</p>
           <Link href="/avec-chauffeur" className="btn btn-dark mt-auto">
-            Demander un devis <Icon name="arrow" className="size-4" />
+            Appeler l’agence <Icon name="arrow" className="size-4" />
           </Link>
         </div>
         <div className="card flex flex-col items-start gap-4 p-6 sm:p-8">

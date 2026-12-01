@@ -3,10 +3,10 @@ import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { DEMO_ADMIN, clerkEnabled, customAdmin, getConfig } from './config';
 import { hashPassword } from './password';
-import { DEFAULT_PRICES, defaultSettings, seedOptions, seedVehicles } from './seed';
+import { DEFAULT_PRICES, PREVIOUS_DEFAULT_PRICES, defaultSettings, seedOptions, seedVehicles } from './seed';
 import type { Db } from './types';
 
-const DB_VERSION = 4;
+const DB_VERSION = 5;
 
 export const newId = (prefix: string) => `${prefix}_${randomBytes(8).toString('hex')}`;
 
@@ -78,6 +78,16 @@ function applyDefaultPrices(db: Db, fresh: Db): void {
   }
 }
 
+/**
+ * Version 5 : tarifs alignés sur les concurrents, moins 10 €.
+ * Seuls les prix restés à l'ancien tarif par défaut sont remplacés : un prix saisi par l'agence est conservé.
+ */
+function alignPricesOnMarket(db: Db): void {
+  for (const v of db.vehicles) {
+    if (v.pricePerDayCents !== null && v.pricePerDayCents === PREVIOUS_DEFAULT_PRICES[v.id] && DEFAULT_PRICES[v.id]) v.pricePerDayCents = DEFAULT_PRICES[v.id];
+  }
+}
+
 /** Migrations : complète une base plus ancienne sans rien écraser. */
 function migrate(db: Db): Db {
   const fresh = emptyDb(Date.now());
@@ -86,6 +96,7 @@ function migrate(db: Db): Db {
   if ((db.version ?? 1) < 2) addRealFleet(merged, fresh);
   if ((db.version ?? 1) < 3) unpublishPhotolessBoxTruck(merged);
   if ((db.version ?? 1) < 4) applyDefaultPrices(merged, fresh);
+  if ((db.version ?? 1) < 5) alignPricesOnMarket(merged);
   merged.version = DB_VERSION;
   return merged;
 }

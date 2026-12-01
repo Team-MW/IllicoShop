@@ -42,16 +42,25 @@ const blank = {
   photos: [],
 } satisfies Partial<Vehicle>;
 
-/** Tarifs journaliers par défaut (en centimes). Estimations de départ, modifiables dans l'espace agence. */
+/**
+ * Tarifs journaliers par défaut (en centimes), modifiables dans l'espace agence.
+ * Repère : prix « à partir de » relevés chez les loueurs concurrents en décembre 2026, moins 10 €
+ * (fourgon 10-18 m³ dès 81 €, grand fourgon dès 90 €, 20 m³ avec hayon dès 109 €, porteur 19 t dès 289 €).
+ */
 export const DEFAULT_PRICES: Record<string, number> = {
-  U03: 8000, // Peugeot Boxer
-  U04: 8000, // Fiat Ducato
-  U05: 9500, // Mercedes Sprinter III
-  U06: 9000, // Fourgon Iveco
-  U07: 9000, // Fourgon Iveco (2)
-  C01: 19000, // Renault Midlum
-  C02: 26000, // Renault Premium
+  U01: 7100, // Renault Master L2H2
+  U02: 9900, // Fiat Ducato caisse + hayon
+  U03: 7100, // Peugeot Boxer
+  U04: 7100, // Fiat Ducato
+  U05: 8000, // Mercedes Sprinter III
+  U06: 8000, // Fourgon Iveco
+  U07: 8000, // Fourgon Iveco (2)
+  C01: 19000, // Renault Midlum (pas de prix concurrent trouvé : estimation)
+  C02: 27900, // Renault Premium
 };
+
+/** Anciens tarifs par défaut : sert à ne remplacer que les prix que l'agence n'a pas modifiés. */
+export const PREVIOUS_DEFAULT_PRICES: Record<string, number> = { U01: 8000, U02: 12000, U03: 8000, U04: 8000, U05: 9500, U06: 9000, U07: 9000, C02: 26000 };
 
 const wm = (file: string, url: string, credit: string, license: string) => ({ url: `/vehicles/${file}`, credit, license, sourceUrl: `https://commons.wikimedia.org/wiki/File:${url}` });
 
@@ -88,7 +97,7 @@ export function seedVehicles(now: number): Vehicle[] {
       status: 'publie',
       confirmed: true,
       description: 'Fourgon tôlé polyvalent, adapté aux déménagements et au transport de matériel.',
-      pricePerDayCents: 8000,
+      pricePerDayCents: DEFAULT_PRICES.U01,
       license: 'B',
       seats: 3,
       fuel: 'Diesel',
@@ -111,7 +120,7 @@ export function seedVehicles(now: number): Vehicle[] {
       confirmed: true,
       note: 'Modèle exact à confirmer par l’agence.',
       description: 'Camion caisse avec hayon élévateur, pour les charges lourdes et volumineuses.',
-      pricePerDayCents: 12000,
+      pricePerDayCents: DEFAULT_PRICES.U02,
       license: 'B',
       seats: 3,
       fuel: 'Diesel',

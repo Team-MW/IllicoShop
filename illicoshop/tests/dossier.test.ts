@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, { before } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -15,6 +15,11 @@ import { getStore, PostgresStore } from '../src/lib/db';
 import { getFile, sniffMime } from '../src/lib/files';
 import * as svc from '../src/lib/services';
 import { DAY } from '../src/lib/time';
+
+// Les tests ne dépendent pas de la grille tarifaire : le véhicule de référence est fixé à 80 € par jour.
+before(async () => {
+  await getStore().tx((d) => void (d.vehicles.find((v) => v.id === 'U01')!.pricePerDayCents = 8000));
+});
 
 const PDF = new TextEncoder().encode('%PDF-1.4\n% faux contenu de test\n');
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46]);

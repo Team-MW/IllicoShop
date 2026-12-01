@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, { before } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -19,6 +19,11 @@ import { normalizeStripeEvent, signStripePayload, verifyStripeSignature } from '
 import { configErrors, customAdmin, demoAccountActive, isHosted, paymentProviderName } from '../src/lib/config';
 import { DAY, HOUR } from '../src/lib/time';
 import { AppError } from '../src/lib/types';
+
+// Les tests ne dépendent pas de la grille tarifaire : le véhicule de référence est fixé à 80 € par jour.
+before(async () => {
+  await getStore().tx((d) => void (d.vehicles.find((v) => v.id === 'U01')!.pricePerDayCents = 8000));
+});
 
 const ACTOR = 'test@agence';
 let slot = 0;
@@ -139,7 +144,7 @@ test('pas de double réservation, idempotence, brouillons non réservables', asy
   await assert.rejects(async () => book('U04'), /Tarif non défini/);
   await getStore().tx((d) => void (d.vehicles.find((v) => v.id === 'U04')!.pricePerDayCents = 8000));
   // Tous les véhicules du parc ont un tarif de départ.
-  assert.deepEqual((await getStore().read()).vehicles.filter((v) => v.status === 'publie' && v.id !== 'U02').map((v) => `${v.id}:${v.pricePerDayCents! / 100}`), ['U01:80', 'U03:80', 'U04:80', 'U05:95', 'U06:90', 'U07:90', 'C01:190', 'C02:260']);
+  assert.deepEqual((await getStore().read()).vehicles.filter((v) => v.status === 'publie' && v.id !== 'U02').map((v) => `${v.id}:${v.pricePerDayCents! / 100}`), ['U01:80', 'U03:71', 'U04:80', 'U05:80', 'U06:80', 'U07:80', 'C01:190', 'C02:279']);
   await assert.rejects(async () => svc.setVehiclePublished('R01', true, ACTOR), /Publication refusée/);
   assert.equal(svc.findByToken((await getStore().read()), 'x'.repeat(48)), null);
 });
