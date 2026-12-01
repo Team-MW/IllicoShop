@@ -77,6 +77,27 @@ test('fiche client complétée par l’agence et signature du contrat', async ()
   assert.equal(after.contract?.signedBy, 'agent@test');
 });
 
+test('contrat rempli à l’écran : champs, cases et signatures enregistrés, signé quand les deux parties ont signé', async () => {
+  const res = (await getStore().read()).reservations[0];
+  await svc.setContractSigned(res.id, false, 'agent@test');
+  const read = async () => (await getStore().read()).reservations.find((r) => r.id === res.id)!.contract!;
+  // Une seule signature : enregistré, mais pas encore signé. Les clés invalides et les champs vides sont ignorés.
+  const one = await svc.saveContractFields(res.id, { immat: ' AB-123-CD ', cb_dep_eq_cles: '1', vide: '  ', 'clé invalide!': 'x', sig_loueur: 'M10.0 20.0 L30.5 40.0 ' }, 'agent@test');
+  assert.equal(one.signed, false);
+  assert.deepEqual(Object.keys((await read()).fields!).sort(), ['cb_dep_eq_cles', 'immat', 'sig_loueur']);
+  assert.equal((await read()).fields!.immat, 'AB-123-CD');
+  // Une signature qui n'est pas un simple tracé est refusée (pas de balise ni de script dans le contrat).
+  await assert.rejects(svc.saveContractFields(res.id, { sig_locataire: 'M0 0 L1 1"/><script>' }, 'agent@test'), /Signature illisible/);
+  // Les deux signatures : le contrat est marqué signé. Une case décochée disparaît (le formulaire renvoie tout).
+  const both = await svc.saveContractFields(res.id, { immat: 'AB-123-CD', sig_loueur: 'M1 1 L2 2 ', sig_locataire: 'M3 3 L4 4 ', dep_obs: 'x'.repeat(1500) }, 'agent@test');
+  assert.equal(both.signed, true);
+  const c = await read();
+  assert.equal(c.signedBy, 'agent@test');
+  assert.equal(c.filledBy, 'agent@test');
+  assert.equal(c.fields!.cb_dep_eq_cles, undefined);
+  assert.equal(c.fields!.dep_obs.length, 1000);
+});
+
 test('garde-fous : pas plus de 3 demandes en attente par adresse e-mail', async () => {
   const startUtc = Date.now() + 200 * DAY;
   const ask = (i: number, email: string, vehicleId = 'U01') =>

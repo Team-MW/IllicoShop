@@ -111,6 +111,61 @@
   }
 }
 
+/* Contrat rempli à l'écran : les champs ressemblent aux lignes pointillées du papier. */
+.contract-input {
+  display: inline-block;
+  max-width: 100%;
+  border: 0;
+  border-bottom: 1px dotted rgb(12 18 34 / 0.6);
+  background: rgb(212 245 60 / 0.14);
+  padding: 0 2px;
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+  vertical-align: baseline;
+  border-radius: 2px 2px 0 0;
+}
+.contract-input:focus,
+.contract-area:focus {
+  outline: none;
+  background: rgb(212 245 60 / 0.4);
+}
+.contract-input::placeholder {
+  font-weight: 400;
+  color: rgb(12 18 34 / 0.35);
+}
+.contract-area {
+  display: block;
+  width: 100%;
+  resize: none;
+  border: 0;
+  font: inherit;
+  font-weight: 600;
+  line-height: 1.7em;
+  color: inherit;
+  background:
+    repeating-linear-gradient(to bottom, transparent, transparent calc(1.7em - 1px), rgb(12 18 34 / 0.45) calc(1.7em - 1px), rgb(12 18 34 / 0.45) 1.7em),
+    rgb(212 245 60 / 0.14);
+}
+.contract-check {
+  width: 0.85rem;
+  height: 0.85rem;
+  flex: none;
+  accent-color: #0c1222;
+}
+@media print {
+  .contract-input,
+  .contract-area {
+    background-color: transparent !important;
+  }
+  .contract-area {
+    background: repeating-linear-gradient(to bottom, transparent, transparent calc(1.7em - 1px), rgb(12 18 34 / 0.45) calc(1.7em - 1px), rgb(12 18 34 / 0.45) 1.7em) !important;
+  }
+  .contract-input::placeholder {
+    color: transparent;
+  }
+}
+
 /* Impression du contrat : page A4 sobre, sans l'habillage de l'espace agence. */
 @page {
   size: A4;

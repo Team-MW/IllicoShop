@@ -48,7 +48,7 @@ export function SubmitButton({ children, className = 'btn btn-dark', confirm }: 
 export function FormMessage({ state }: { state: ActionState }) {
   if (!state.message) return null;
   return (
-    <p role={state.ok ? 'status' : 'alert'} className={`rounded-xl px-3.5 py-2.5 text-sm font-medium ${state.ok ? 'bg-emerald-50 text-emerald-900' : 'bg-red-50 text-red-800'}`}>
+    <p role={state.ok ? 'status' : 'alert'} className={`rounded-xl px-3.5 py-2.5 text-sm font-medium print:hidden ${state.ok ? 'bg-emerald-50 text-emerald-900' : 'bg-red-50 text-red-800'}`}>
       {state.message}
     </p>
   );

@@ -255,6 +255,15 @@ export async function contractSignedAction(_p: ActionState, fd: FormData) {
   });
 }
 
+export async function saveContractAction(_p: ActionState, fd: FormData) {
+  return run('agent', async (u) => {
+    const fields: Record<string, string> = {};
+    for (const [k, v] of fd.entries()) if (k.startsWith('f.') && typeof v === 'string') fields[k.slice(2)] = v;
+    const { signed } = await svc.saveContractFields(str(fd, 'id'), fields, u.email);
+    return signed ? 'Contrat enregistré et signé.' : 'Contrat enregistré. Il sera marqué comme signé quand le loueur et le locataire auront signé tous les deux.';
+  });
+}
+
 // ── Véhicules ──
 function vehicleInput(fd: FormData): svc.VehicleInput {
   const lift = str(fd, 'tailLift');

@@ -3,6 +3,9 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { PrintButton } from '@/components/AdminNav';
 import { LogoMark } from '@/components/LogoMark';
+import { SignaturePad } from '@/components/SignaturePad';
+import { ActionForm, SubmitButton } from '@/components/forms';
+import { saveContractAction } from '../../../../actions';
 import { requireUser } from '@/lib/auth';
 import { getStore } from '@/lib/db';
 import { computeTotals } from '@/lib/finance';
@@ -11,11 +14,30 @@ import { fmtDateTime, fmtShortDate, fmtShortDateTime } from '@/lib/time';
 
 export const metadata: Metadata = { title: 'Contrat de location' };
 
-/** Valeur connue, ou ligne pointillée à compléter à la main : rien n'est inventé sur un contrat. */
-function Fill({ value, wide = false, narrow = false }: { value?: string | number | null; wide?: boolean; narrow?: boolean }) {
+type Saved = Record<string, string>;
+
+/**
+ * Valeur connue du dossier, ou champ à remplir à l'écran (ou à la main une fois imprimé) : rien n'est inventé sur un contrat.
+ * Un champ vide s'imprime comme une ligne pointillée.
+ */
+function Fill({ value, wide = false, narrow = false, name, saved, placeholder }: { value?: string | number | null; wide?: boolean; narrow?: boolean; name?: string; saved?: Saved; placeholder?: string }) {
   if (value !== null && value !== undefined && value !== '') return <strong className="font-semibold">{value}</strong>;
-  return <span className={`inline-block border-b border-dotted border-ink/60 align-baseline ${wide ? 'w-56' : narrow ? 'w-20' : 'w-36'} max-w-full`}>&nbsp;</span>;
+  const width = wide ? 'w-56' : narrow ? 'w-20' : 'w-36';
+  if (!name) return <span className={`inline-block border-b border-dotted border-ink/60 align-baseline ${width} max-w-full`}>&nbsp;</span>;
+  return (
+    <input
+      name={`f.${name}`}
+      id={`f-${name}`}
+      defaultValue={saved?.[name] ?? ''}
+      placeholder={placeholder}
+      aria-label={placeholder ?? name.replace(/_/g, ' ')}
+      autoComplete="off"
+      className={`contract-input ${width}`}
+    />
+  );
 }
+
+const slug = (label: string) => label.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_|_$/g, '').toLowerCase().slice(0, 30);
 
 const frDate = (iso?: string) => (iso && /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso.split('-').reverse().join('/') : null);
 
@@ -41,12 +63,13 @@ function Article({ n, title, children }: { n: number; title: string; children: R
 
 const MEANS: Record<string, string> = { stripe: 'Carte en ligne', simulation: 'Paiement de démonstration', tpe: 'Carte à l’agence', manuel: 'Règlement à l’agence' };
 
-function Box({ label }: { label: string }) {
+function Box({ label, group, saved }: { label: string; group: string; saved: Saved }) {
+  const name = `cb_${group}_${slug(label)}`;
   return (
-    <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-      <span className="inline-block size-3 shrink-0 border border-ink/70" />
+    <label className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap">
+      <input type="checkbox" name={`f.${name}`} value="1" defaultChecked={saved[name] === '1'} className="contract-check" />
       {label}
-    </span>
+    </label>
   );
 }
 
@@ -109,29 +132,30 @@ function VehicleSketch() {
 }
 
 /** Colonne de l'état des lieux (départ ou retour) : relevés, équipements, observations et signatures. */
-function Inspection({ title, at, km, fuel, notes }: { title: string; at?: number | null; km?: number | null; fuel?: string | null; notes?: string | null }) {
+function Inspection({ title, k, saved, at, km, fuel, notes }: { title: string; k: 'dep' | 'ret'; saved: Saved; at?: number | null; km?: number | null; fuel?: string | null; notes?: string | null }) {
   return (
     <Block title={title}>
       <dl>
-        <Row label="Date et heure"><Fill value={at ? fmtShortDateTime(at) : null} /></Row>
-        <Row label="Kilométrage"><Fill value={km ?? null} narrow /> km</Row>
+        <Row label="Date et heure"><Fill value={at ? fmtShortDateTime(at) : null} name={`${k}_date`} saved={saved} placeholder="jj/mm/aaaa hh:mm" /></Row>
+        <Row label="Kilométrage"><Fill value={km ?? null} narrow name={`${k}_km`} saved={saved} /> km</Row>
         <Row label="Carburant">
-          {fuel ? <Fill value={fuel} /> : <span className="flex flex-wrap gap-x-3 gap-y-1">{['Plein', '3/4', '1/2', '1/4', 'Réserve'].map((l) => <Box key={l} label={l} />)}</span>}
+          {fuel ? <Fill value={fuel} /> : <span className="flex flex-wrap gap-x-3 gap-y-1">{['Plein', '3/4', '1/2', '1/4', 'Réserve'].map((l) => <Box key={l} label={l} group={`${k}_carb`} saved={saved} />)}</span>}
         </Row>
-        <Row label="Propreté"><span className="flex flex-wrap gap-x-3 gap-y-1"><Box label="Intérieur propre" /><Box label="Extérieur propre" /></span></Row>
+        <Row label="Propreté"><span className="flex flex-wrap gap-x-3 gap-y-1"><Box label="Intérieur propre" group={k} saved={saved} /><Box label="Extérieur propre" group={k} saved={saved} /></span></Row>
       </dl>
       <p className="mt-2 text-ink/60">Équipements et documents présents :</p>
       <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
-        {['Clés', 'Carte grise', 'Attestation d’assurance', 'Constat amiable', 'Gilet et triangle', 'Roue de secours ou kit', 'Sangles'].map((l) => <Box key={l} label={l} />)}
+        {['Clés', 'Carte grise', 'Attestation d’assurance', 'Constat amiable', 'Gilet et triangle', 'Roue de secours ou kit', 'Sangles'].map((l) => <Box key={l} label={l} group={`${k}_eq`} saved={saved} />)}
       </p>
       <p className="mt-2 text-ink/60">Dommages relevés (à reporter sur le schéma) et observations :</p>
-      {notes ? <p className="mt-1 whitespace-pre-line">{notes}</p> : <div className="space-y-5 pt-4">{[0, 1, 2].map((i) => <div key={i} className="border-b border-dotted border-ink/60" />)}</div>}
-      <div className="mt-4 grid grid-cols-2 gap-3">
-        {['Le loueur', 'Le locataire'].map((who) => (
-          <div key={who} className="h-16 rounded border border-ink/40 p-2">
-            <p className="text-xs font-bold">{who}</p>
-          </div>
-        ))}
+      {notes ? (
+        <p className="mt-1 whitespace-pre-line">{notes}</p>
+      ) : (
+        <textarea name={`f.${k}_obs`} defaultValue={saved[`${k}_obs`] ?? ''} rows={3} maxLength={1000} aria-label={`Observations ${title.toLowerCase()}`} className="contract-area mt-1" />
+      )}
+      <div className="mt-3 grid grid-cols-2 gap-3">
+        <SignaturePad name={`f.sig_${k}_loueur`} label="Le loueur" initial={saved[`sig_${k}_loueur`]} />
+        <SignaturePad name={`f.sig_${k}_locataire`} label="Le locataire" initial={saved[`sig_${k}_locataire`]} />
       </div>
     </Block>
   );
@@ -148,6 +172,7 @@ export default async function ContractPage({ params }: { params: Promise<{ id: s
   const vehicle = db.vehicles.find((v) => v.id === res.vehicleId);
   const t = computeTotals(res, db.payments);
   const q = res.quote;
+  const saved: Saved = res.contract?.fields ?? {};
   const paid = db.payments.filter((p) => p.reservationId === res.id && p.status === 'succeeded').sort((x, y) => x.createdAt - y.createdAt);
   const deposit = db.deposits.filter((d) => d.reservationId === res.id && ['authorized', 'captured'].includes(d.status)).at(-1);
 
@@ -165,7 +190,8 @@ export default async function ContractPage({ params }: { params: Promise<{ id: s
   if (!db.settings.contractTerms) missing.push('conditions particulières (assurance, franchise, annulation…)');
 
   return (
-    <>
+    <ActionForm action={saveContractAction} className="">
+      <input type="hidden" name="id" value={res.id} />
       <div className="mb-6 space-y-4 print:hidden">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -174,14 +200,27 @@ export default async function ContractPage({ params }: { params: Promise<{ id: s
               ← Retour à la réservation {res.number}
             </Link>
           </div>
-          <PrintButton>Imprimer / enregistrer en PDF</PrintButton>
+          <div className="flex flex-wrap gap-2">
+            <SubmitButton className="btn btn-dark">Enregistrer le contrat rempli</SubmitButton>
+            <PrintButton>Imprimer / enregistrer en PDF</PrintButton>
+          </div>
         </div>
         <p className="rounded-xl border border-line bg-white px-4 py-3 text-sm text-muted">
-          Le contrat se remplit tout seul à partir du dossier : trois feuilles à imprimer en deux exemplaires (contrat, état des lieux, conditions générales). Les clauses sont un modèle usuel, à faire relire par votre assureur ou votre conseil.
+          <strong className="text-ink">Remplissez le contrat directement à l’écran</strong> : cliquez sur une ligne en pointillés pour écrire, cochez les cases, signez au doigt ou à la souris dans les cadres, puis enregistrez. Vous pouvez aussi l’imprimer et le compléter à la main. Les clauses sont un modèle usuel, à faire relire par votre assureur ou votre conseil.
+        </p>
+        <p className="text-sm">
+          {res.contract?.filledAt ? (
+            <span className="rounded-full bg-emerald-50 px-3 py-1 font-semibold text-emerald-900">
+              Version numérique enregistrée le {fmtShortDateTime(res.contract.filledAt)} par {res.contract.filledBy}
+            </span>
+          ) : (
+            <span className="rounded-full bg-paper px-3 py-1 font-semibold text-muted">Aucune version numérique enregistrée pour l’instant</span>
+          )}
+          {res.contract?.signedAt && <span className="ml-2 rounded-full bg-ink px-3 py-1 font-semibold text-white">Signé le {fmtShortDate(res.contract.signedAt)}</span>}
         </p>
         {missing.length > 0 && (
           <p className="rounded-xl border border-line bg-white px-4 py-3 text-sm">
-            <strong>Informations manquantes</strong> (laissées en pointillés, à compléter dans le dossier, les paramètres ou à la main) : {missing.join(' · ')}.
+            <strong>Informations manquantes</strong> dans le dossier ou les paramètres (à compléter là-bas, ou directement sur le contrat ci-dessous) : {missing.join(' · ')}.
           </p>
         )}
       </div>
@@ -212,31 +251,31 @@ export default async function ContractPage({ params }: { params: Promise<{ id: s
         <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 print:mt-2 print:grid-cols-2 print:gap-2">
           <Block title="Le loueur">
             <dl>
-              <Row label="Raison sociale"><Fill value={a.legalName ?? null} /></Row>
+              <Row label="Raison sociale"><Fill value={a.legalName ?? null} name="loueur_raison" saved={saved} /></Row>
               <Row label="Enseigne"><Fill value={a.name} /></Row>
               <Row label="Adresse"><Fill value={`${a.address}, ${a.zip} ${a.city}`} /></Row>
-              <Row label="SIRET"><Fill value={a.siret} /></Row>
-              <Row label="Téléphone"><Fill value={a.phone} /></Row>
-              <Row label="E-mail"><Fill value={a.email} /></Row>
+              <Row label="SIRET"><Fill value={a.siret} name="loueur_siret" saved={saved} /></Row>
+              <Row label="Téléphone"><Fill value={a.phone} name="loueur_tel" saved={saved} /></Row>
+              <Row label="E-mail"><Fill value={a.email} name="loueur_email" saved={saved} /></Row>
             </dl>
           </Block>
           <Block title="Le locataire (conducteur principal)">
             <dl>
               <Row label="Nom et prénom"><Fill value={c.name} /></Row>
-              <Row label="Né(e) le / à"><Fill value={frDate(c.birthDate)} narrow /> à <Fill value={c.birthPlace} narrow /></Row>
-              <Row label="Adresse"><Fill value={c.address} wide /></Row>
+              <Row label="Né(e) le / à"><Fill value={frDate(c.birthDate)} narrow name="loc_naissance" saved={saved} /> à <Fill value={c.birthPlace} narrow name="loc_naissance_lieu" saved={saved} /></Row>
+              <Row label="Adresse"><Fill value={c.address} wide name="loc_adresse" saved={saved} /></Row>
               <Row label="Téléphone"><Fill value={c.phone} /></Row>
               <Row label="E-mail"><Fill value={c.email} /></Row>
-              <Row label="Permis n°"><Fill value={c.licenseNumber} /></Row>
-              <Row label="Délivré le / à"><Fill value={frDate(c.licenseDate)} narrow /> à <Fill value={c.licensePlace} narrow /></Row>
-              <Row label="Pièce d’identité n°"><Fill value={c.idNumber} /></Row>
+              <Row label="Permis n°"><Fill value={c.licenseNumber} name="loc_permis" saved={saved} /></Row>
+              <Row label="Délivré le / à"><Fill value={frDate(c.licenseDate)} narrow name="loc_permis_date" saved={saved} /> à <Fill value={c.licensePlace} narrow name="loc_permis_lieu" saved={saved} /></Row>
+              <Row label="Pièce d’identité n°"><Fill value={c.idNumber} name="loc_identite" saved={saved} /></Row>
             </dl>
           </Block>
         </div>
 
         <Block title="Conducteur supplémentaire (le cas échéant)" className="mt-4 print:mt-2">
           <p className="flex flex-wrap items-baseline gap-x-2 gap-y-2">
-            Nom et prénom <Fill /> Permis n° <Fill /> délivré le <Fill narrow />
+            Nom et prénom <Fill name="cs_nom" saved={saved} /> Permis n° <Fill name="cs_permis" saved={saved} /> délivré le <Fill narrow name="cs_permis_date" saved={saved} />
           </p>
         </Block>
 
@@ -245,10 +284,10 @@ export default async function ContractPage({ params }: { params: Promise<{ id: s
             <dl>
               <Row label="Désignation"><Fill value={res.vehicleName} /></Row>
               <Row label="Catégorie"><Fill value={vehicle ? CATEGORY_LABEL[vehicle.category] : null} /></Row>
-              <Row label="Immatriculation"><Fill value={vehicle?.plate} /></Row>
+              <Row label="Immatriculation"><Fill value={vehicle?.plate} name="immat" saved={saved} /></Row>
               <Row label="Référence interne"><Fill value={res.vehicleId} /></Row>
-              <Row label="Permis requis"><Fill value={vehicle?.license} narrow /></Row>
-              <Row label="Carburant"><Fill value={vehicle?.fuel} /></Row>
+              <Row label="Permis requis"><Fill value={vehicle?.license} narrow name="veh_permis" saved={saved} /></Row>
+              <Row label="Carburant"><Fill value={vehicle?.fuel} name="veh_carburant" saved={saved} /></Row>
             </dl>
           </Block>
           <Block title="La location">
@@ -257,8 +296,8 @@ export default async function ContractPage({ params }: { params: Promise<{ id: s
               <Row label="Retour prévu"><Fill value={fmtDateTime(res.endUtc)} /></Row>
               <Row label="Lieu"><Fill value={`${a.address}, ${a.city}`} /></Row>
               <Row label="Durée facturée"><Fill value={`${q.days} jour${q.days > 1 ? 's' : ''}`} /></Row>
-              <Row label="Km inclus"><Fill value={q.includedKm === null ? null : `${q.includedKm} km`} /></Row>
-              <Row label="Km supplémentaire"><Fill value={q.extraKmCents === null ? null : euro(q.extraKmCents)} /></Row>
+              <Row label="Km inclus"><Fill value={q.includedKm === null ? null : `${q.includedKm} km`} name="km_inclus" saved={saved} /></Row>
+              <Row label="Km supplémentaire"><Fill value={q.extraKmCents === null ? null : euro(q.extraKmCents)} name="km_supp" saved={saved} /></Row>
             </dl>
           </Block>
         </div>
@@ -311,7 +350,7 @@ export default async function ContractPage({ params }: { params: Promise<{ id: s
                   {deposit ? ` · empreinte enregistrée le ${fmtShortDate(deposit.authorizedAt ?? deposit.createdAt)}` : ''}
                 </td>
                 <td className="py-1 text-right">
-                  <Fill value={res.depositCents === null ? null : euro(res.depositCents)} />
+                  <Fill value={res.depositCents === null ? null : euro(res.depositCents)} name="caution" saved={saved} placeholder="montant €" />
                 </td>
               </tr>
             </tbody>
@@ -324,9 +363,9 @@ export default async function ContractPage({ params }: { params: Promise<{ id: s
             <p className="mt-2 text-justify leading-snug whitespace-pre-line text-ink/85">{db.settings.contractTerms}</p>
           ) : (
             <dl className="mt-2">
-              <Row label="Assureur et n° de police"><Fill wide /></Row>
-              <Row label="Franchise dommages"><Fill narrow /> € — franchise vol : <Fill narrow /> €</Row>
-              <Row label="Autres conditions"><Fill wide /></Row>
+              <Row label="Assureur et n° de police"><Fill wide name="cp_assureur" saved={saved} /></Row>
+              <Row label="Franchise dommages"><Fill narrow name="cp_franchise" saved={saved} /> € — franchise vol : <Fill narrow name="cp_franchise_vol" saved={saved} /> €</Row>
+              <Row label="Autres conditions"><Fill wide name="cp_autres" saved={saved} /></Row>
             </dl>
           )}
         </section>
@@ -336,22 +375,18 @@ export default async function ContractPage({ params }: { params: Promise<{ id: s
             Le locataire reconnaît avoir reçu le véhicule désigné ci-dessus dans l’état décrit à l’état des lieux de départ, avoir pris connaissance des conditions générales de location jointes au présent contrat et les accepter. Il certifie l’exactitude des informations le concernant.
           </p>
           <p className="mt-2">
-            Fait à {a.city}, le <Fill />, en deux exemplaires.
+            Fait à {a.city}, le <Fill name="fait_le" saved={saved} placeholder="jj/mm/aaaa" />, en deux exemplaires.
           </p>
           <div className="mt-3 grid grid-cols-2 gap-3 sm:gap-6">
-            {['Le loueur', 'Le locataire'].map((who) => (
-              <div key={who} className="h-24 rounded border border-ink/40 p-3 print:h-20">
-                <p className="font-bold">{who}</p>
-                <p className="text-xs text-ink/60">Signature précédée de la mention « Lu et approuvé »</p>
-              </div>
-            ))}
+            <SignaturePad name="f.sig_loueur" label="Le loueur" hint="Signature précédée de la mention « Lu et approuvé »" initial={saved.sig_loueur} />
+            <SignaturePad name="f.sig_locataire" label="Le locataire" hint="Signature précédée de la mention « Lu et approuvé »" initial={saved.sig_locataire} />
           </div>
         </section>
 
         <div className="mt-8 print:mt-0 print:break-before-page">
           <SheetTitle>État des lieux — contrat {res.number}</SheetTitle>
           <p className="mt-2 text-ink/70">
-            {res.vehicleName} · immatriculation <Fill value={vehicle?.plate} narrow /> · établi contradictoirement entre le loueur et le locataire, au départ puis au retour du véhicule.
+            {res.vehicleName} · immatriculation <Fill value={vehicle?.plate ?? saved.immat} narrow /> · établi contradictoirement entre le loueur et le locataire, au départ puis au retour du véhicule.
           </p>
           <section className="mt-3 rounded border border-ink/25 p-3">
             <VehicleSketch />
@@ -366,13 +401,13 @@ export default async function ContractPage({ params }: { params: Promise<{ id: s
             <p className="mt-1 text-ink/70">Entourer en bleu les défauts constatés au départ, en rouge ceux constatés au retour.</p>
           </section>
           <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 print:mt-2 print:grid-cols-2 print:gap-2">
-            <Inspection title="Au départ" at={res.departure?.atUtc} km={res.departure?.km} fuel={res.departure?.fuel} />
-            <Inspection title="Au retour" at={res.return?.atUtc} km={res.return?.km} fuel={res.return?.fuel} notes={res.return?.notes} />
+            <Inspection title="Au départ" k="dep" saved={saved} at={res.departure?.atUtc} km={res.departure?.km} fuel={res.departure?.fuel} />
+            <Inspection title="Au retour" k="ret" saved={saved} at={res.return?.atUtc} km={res.return?.km} fuel={res.return?.fuel} notes={res.return?.notes} />
           </div>
           <section className="mt-4 rounded border border-ink/25 p-3">
             <h3 className="mb-1 font-sans text-xs font-bold tracking-widest text-ink/60 uppercase">Décompte au retour</h3>
             <p className="flex flex-wrap items-baseline gap-x-2 gap-y-2">
-              Kilomètres parcourus <Fill narrow /> km · kilomètres supplémentaires <Fill narrow /> km, soit <Fill narrow /> € · carburant manquant <Fill narrow /> € · jours supplémentaires <Fill narrow /> € · autres frais <Fill narrow /> € · total dû <Fill narrow /> €
+              Kilomètres parcourus <Fill narrow name="dc_km" saved={saved} /> km · kilomètres supplémentaires <Fill narrow name="dc_km_supp" saved={saved} /> km, soit <Fill narrow name="dc_km_montant" saved={saved} /> € · carburant manquant <Fill narrow name="dc_carburant" saved={saved} /> € · jours supplémentaires <Fill narrow name="dc_jours" saved={saved} /> € · autres frais <Fill narrow name="dc_autres" saved={saved} /> € · total dû <Fill narrow name="dc_total" saved={saved} /> €
             </p>
           </section>
         </div>
@@ -428,6 +463,10 @@ export default async function ContractPage({ params }: { params: Promise<{ id: s
           </p>
         </div>
       </article>
-    </>
+      <div className="mx-auto mt-5 mb-3 flex max-w-[210mm] flex-wrap justify-end gap-2 print:hidden">
+        <SubmitButton className="btn btn-dark">Enregistrer le contrat rempli</SubmitButton>
+        <PrintButton>Imprimer / enregistrer en PDF</PrintButton>
+      </div>
+    </ActionForm>
   );
 }

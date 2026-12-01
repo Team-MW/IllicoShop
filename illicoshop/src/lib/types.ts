@@ -161,7 +161,14 @@ export interface Reservation {
   /** Note interne de l'agence (jamais montrée au client). */
   internalNote?: string | null;
   documents?: CustomerDocument[];
-  contract?: { signedAt: number | null; signedBy: string | null };
+  contract?: {
+    signedAt: number | null;
+    signedBy: string | null;
+    /** Contrat rempli à l'écran : champs complétés, cases cochées (« 1 ») et signatures (tracés vectoriels). */
+    fields?: Record<string, string>;
+    filledAt?: number | null;
+    filledBy?: string | null;
+  };
   history: { at: number; status: ReservationStatus; by: string; note: string | null }[];
 }
 

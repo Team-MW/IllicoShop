@@ -946,8 +946,50 @@ export async function setContractSigned(resId: string, signed: boolean, actor: s
   await getStore().tx((db) => {
     const res = getRes(db, resId);
     if (!['attente_validation', 'confirmee'].includes(res.status)) throw new AppError('Le contrat ne peut plus être modifié après le départ.');
-    res.contract = signed ? { signedAt: Date.now(), signedBy: actor } : { signedAt: null, signedBy: null };
+    res.contract = { ...res.contract, ...(signed ? { signedAt: Date.now(), signedBy: actor } : { signedAt: null, signedBy: null }) };
     audit(db, actor, signed ? 'contrat.signe' : 'contrat.signature_annulee', res.number);
+  });
+}
+
+/**
+ * Contrat rempli à l'écran : enregistre les champs complétés, les cases cochées et les signatures.
+ * Le formulaire envoie tout le contrat à chaque fois : une case décochée ou un champ vidé disparaît donc.
+ * Quand le loueur et le locataire ont tous deux signé, le contrat est marqué comme signé.
+ */
+export async function saveContractFields(resId: string, input: Record<string, string>, actor: string): Promise<{ signed: boolean }> {
+  const fields: Record<string, string> = {};
+  for (const [key, raw] of Object.entries(input)) {
+    if (!/^[a-z0-9_]{1,48}$/.test(key)) continue;
+    const value = raw.trim();
+    if (!value) continue;
+    if (key.startsWith('sig_')) {
+      // Tracé de signature : uniquement des segments « M x y » / « L x y ».
+      if (value.length > 40_000 || !/^[ML0-9. ]+$/.test(value)) throw new AppError('Signature illisible : effacez-la et recommencez.');
+      fields[key] = value;
+    } else fields[key] = value.slice(0, key.endsWith('_obs') ? 1000 : 200);
+  }
+  if (Object.keys(fields).length > 150) throw new AppError('Trop de champs dans le contrat.');
+  return getStore().tx((db) => {
+    const res = getRes(db, resId);
+    if (['annulee', 'refusee', 'attente_paiement'].includes(res.status)) throw new AppError('Cette réservation n’a pas de contrat à remplir.');
+    const now = Date.now();
+    const bothSigned = !!fields.sig_loueur && !!fields.sig_locataire;
+    const wasSigned = !!res.contract?.signedAt;
+    const canSign = ['attente_validation', 'confirmee'].includes(res.status);
+    res.contract = {
+      signedAt: res.contract?.signedAt ?? null,
+      signedBy: res.contract?.signedBy ?? null,
+      fields,
+      filledAt: now,
+      filledBy: actor,
+    };
+    if (bothSigned && !wasSigned && canSign) {
+      res.contract.signedAt = now;
+      res.contract.signedBy = actor;
+      audit(db, actor, 'contrat.signe', `${res.number} (signature à l’écran)`);
+    }
+    audit(db, actor, 'contrat.rempli', res.number);
+    return { signed: !!res.contract.signedAt };
   });
 }
 
