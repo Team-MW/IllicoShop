@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { RowLink } from '@/components/RowLink';
 import { Badge } from '@/components/Badge';
 import { Empty, PageHeader, Panel, Stat } from '@/components/admin';
 import { ActionForm, SubmitButton } from '@/components/forms';
@@ -107,7 +108,7 @@ export default async function FinancePage() {
                 </thead>
                 <tbody>
                   {payments.map((p) => (
-                    <tr key={p.id}>
+                    <RowLink key={p.id} href={`/admin/reservations/${p.reservationId}`}>
                       <td className="whitespace-nowrap">{fmtShortDateTime(p.createdAt)}</td>
                       <td>
                         <Link href={`/admin/reservations/${p.reservationId}`} className="underline">
@@ -124,7 +125,7 @@ export default async function FinancePage() {
                         <Badge tone={p.status === 'succeeded' ? 'success' : p.status === 'pending' ? 'warning' : 'neutral'}>{PAYMENT_STATUS_LABEL[p.status]}</Badge>
                       </td>
                       <td className="max-w-48 truncate font-mono text-xs text-muted">{p.tpeRef ?? p.providerPaymentIntentId ?? p.providerSessionId ?? '—'}</td>
-                    </tr>
+                    </RowLink>
                   ))}
                 </tbody>
               </table>
@@ -153,7 +154,7 @@ export default async function FinancePage() {
                   {deposits.map((d) => {
                     const view = depositView(d, now);
                     return (
-                      <tr key={d.id}>
+                      <RowLink key={d.id} href={`/admin/reservations/${d.reservationId}`}>
                         <td className="whitespace-nowrap">{fmtShortDateTime(d.createdAt)}</td>
                         <td>
                           <Link href={`/admin/reservations/${d.reservationId}`} className="underline">
@@ -167,7 +168,7 @@ export default async function FinancePage() {
                           <Badge tone={DEPOSIT_TONE[view]}>{DEPOSIT_LABEL[view]}</Badge>
                         </td>
                         <td className="text-xs whitespace-nowrap text-muted">{d.expiresAt ? fmtShortDateTime(d.expiresAt) : '—'}</td>
-                      </tr>
+                      </RowLink>
                     );
                   })}
                 </tbody>

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Suspense } from 'react';
+import { RowLink } from '@/components/RowLink';
 import { SearchBox } from '@/components/SearchBox';
 import { fold, matches } from '@/lib/search';
 import { Badge } from '@/components/Badge';
@@ -94,7 +95,7 @@ export default async function ReservationsPage({ searchParams }: { searchParams:
                 {rows.map((r) => {
                   const t = computeTotals(r, db.payments);
                   return (
-                    <tr key={r.id}>
+                    <RowLink key={r.id} href={`/admin/reservations/${r.id}`}>
                       <td>
                         <Link href={`/admin/reservations/${r.id}`} className="font-semibold underline">
                           {r.number}
@@ -115,7 +116,7 @@ export default async function ReservationsPage({ searchParams }: { searchParams:
                       <td>
                         <Badge tone={STATUS_TONE[r.status]}>{STATUS_LABEL[r.status]}</Badge>
                       </td>
-                    </tr>
+                    </RowLink>
                   );
                 })}
               </tbody>

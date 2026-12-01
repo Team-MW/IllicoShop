@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Suspense } from 'react';
+import { RowLink } from '@/components/RowLink';
 import { SearchBox } from '@/components/SearchBox';
 import { vehicleMatches } from '@/lib/search';
 import { Badge } from '@/components/Badge';
@@ -47,7 +48,7 @@ export default async function VehiclesPage({ searchParams }: { searchParams: Pro
             </thead>
             <tbody>
               {vehicles.map((v) => (
-                <tr key={v.id}>
+                <RowLink key={v.id} href={`/admin/vehicules/${v.id}`}>
                   <td className="font-mono font-semibold">{v.id}</td>
                   <td>
                     <Link href={`/admin/vehicules/${v.id}`} className="font-semibold underline">
@@ -59,7 +60,7 @@ export default async function VehiclesPage({ searchParams }: { searchParams: Pro
                   <td>{euroOr(v.pricePerDayCents, 'à définir')}</td>
                   <td>{euroOr(v.depositCents)}</td>
                   <td>{v.status === 'publie' ? <Badge tone="success">Publié</Badge> : <Badge>Brouillon</Badge>}</td>
-                </tr>
+                </RowLink>
               ))}
             </tbody>
           </table>
