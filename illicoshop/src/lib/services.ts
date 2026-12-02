@@ -17,6 +17,7 @@ import { hashPassword, verifyPassword } from './password';
 import { getProvider, ProviderError, type PaymentEvent } from './payments';
 import { billableDays, computeQuote } from './pricing';
 import { confirmationEmail } from './emails';
+import { ID_MAX, ID_MIN, LICENSE_MAX, LICENSE_MIN, PHONE_HINT, birthDateError, formatPhone, isValidIdNumber, isValidLicense, isValidName, isValidPhone, licenseDateError, normalizeDoc } from './validation';
 import { sendMail, type MailResult } from './mail';
 import { DAY, HOUR, addParisDays, fmtDateTime, parisYear } from './time';
 import {
@@ -88,12 +89,36 @@ export function validatePeriod(startUtc: number | null, endUtc: number | null, n
 }
 
 export function validateCustomer(c: Customer, requireLicense: boolean): string | null {
-  if (c.name.length < 2 || c.name.length > 120) return 'Indiquez votre nom complet.';
+  if (!isValidName(c.name)) return 'Indiquez un nom et un prénom valides (lettres uniquement).';
   if (!EMAIL_RE.test(c.email) || c.email.length > 200) return 'Adresse e-mail invalide.';
-  if (c.phone.replace(/\D/g, '').length < 8 || c.phone.length > 30) return 'Numéro de téléphone invalide.';
-  if (requireLicense && c.licenseNumber.length < 4) return 'Indiquez votre numéro de permis.';
-  if (c.licenseNumber.length > 40) return 'Numéro de permis invalide.';
+  if (!isValidPhone(c.phone)) return `Numéro de téléphone invalide : ${PHONE_HINT}.`;
+  if (requireLicense && !c.licenseNumber) return 'Indiquez votre numéro de permis.';
+  if (c.licenseNumber && !isValidLicense(c.licenseNumber)) return `Numéro de permis invalide : lettres et chiffres uniquement, de ${LICENSE_MIN} à ${LICENSE_MAX} caractères.`;
+  if (c.idNumber && !isValidIdNumber(c.idNumber)) return `Numéro de pièce d’identité invalide : lettres et chiffres uniquement, de ${ID_MIN} à ${ID_MAX} caractères.`;
+  if (c.birthDate) {
+    const e = birthDateError(c.birthDate);
+    if (e) return e;
+  }
+  if (c.licenseDate) {
+    const e = licenseDateError(c.licenseDate, c.birthDate);
+    if (e) return e;
+  }
+  if (c.address && c.address.trim().length < 8) return 'Adresse incomplète : numéro, rue, code postal et ville.';
   return null;
+}
+
+/** Mise en forme avant contrôle : téléphone groupé par deux, numéros de documents en majuscules sans espaces. */
+function normalizeCustomer(c: Customer): Customer {
+  const valid = isValidPhone(c.phone);
+  return {
+    ...c,
+    name: c.name.trim().replace(/\s{2,}/g, ' '),
+    email: c.email.trim().toLowerCase(),
+    // Un numéro invalide est gardé tel quel : le contrôle le refusera avec un message, au lieu de le tronquer en silence.
+    phone: valid ? formatPhone(c.phone) : c.phone.trim(),
+    licenseNumber: normalizeDoc(c.licenseNumber ?? '', 60),
+    ...(c.idNumber !== undefined ? { idNumber: normalizeDoc(c.idNumber, 60) } : {}),
+  };
 }
 
 export interface CreateReservationInput {
@@ -129,7 +154,7 @@ export async function createReservation(input: CreateReservationInput): Promise<
     if (periodError) throw new AppError(periodError);
     const startUtc = input.startUtc!;
     const endUtc = input.endUtc!;
-    const customer: Customer = {
+    let customer: Customer = {
       name: input.customer.name.trim(),
       email: input.customer.email.trim().toLowerCase(),
       phone: input.customer.phone.trim(),
@@ -146,7 +171,7 @@ export async function createReservation(input: CreateReservationInput): Promise<
           }
         : {}),
     };
-    const customerError = validateCustomer(customer, input.source === 'web');
+    const customerError = validateCustomer((customer = normalizeCustomer(customer)), input.source === 'web');
     if (customerError) throw new AppError(customerError);
     const options: RentalOption[] = [...new Set(input.optionIds)].map((id) => {
       const o = db.options.find((x) => x.id === id);
@@ -891,8 +916,10 @@ export async function updateCustomer(resId: string, input: Customer, actor: stri
       licensePlace: clip(input.licensePlace, 120),
       idNumber: clip(input.idNumber, 60),
     };
-    const error = validateCustomer(customer, false);
+    const normalized = normalizeCustomer(customer);
+    const error = validateCustomer(normalized, false);
     if (error) throw new AppError(error);
+    Object.assign(customer, normalized);
     for (const d of [customer.birthDate, customer.licenseDate]) if (d && !/^\d{4}-\d{2}-\d{2}$/.test(d)) throw new AppError('Date invalide.');
     res.customer = customer;
     audit(db, actor, 'client.fiche', res.number, 'fiche client mise à jour');

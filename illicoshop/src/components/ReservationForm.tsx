@@ -1,5 +1,6 @@
 'use client';
 
+import { DocField, NameField, PhoneField } from './fields';
 import Link from 'next/link';
 import { useActionState, useEffect, useState } from 'react';
 import { createReservationAction } from '@/app/(site)/actions';
@@ -88,7 +89,7 @@ export function ReservationForm({
               <label className="label" htmlFor="name">
                 Nom et prénom
               </label>
-              <input id="name" name="name" className="input" required minLength={2} maxLength={120} autoComplete="name" />
+              <NameField id="name" name="name" required />
             </div>
             <div>
               <label className="label" htmlFor="email">
@@ -100,13 +101,13 @@ export function ReservationForm({
               <label className="label" htmlFor="phone">
                 Téléphone
               </label>
-              <input id="phone" name="phone" type="tel" className="input" required maxLength={30} autoComplete="tel" />
+              <PhoneField id="phone" name="phone" required />
             </div>
             <div className="sm:col-span-2">
               <label className="label" htmlFor="license">
                 Numéro de permis de conduire
               </label>
-              <input id="license" name="license" className="input" required minLength={4} maxLength={40} autoComplete="off" />
+              <DocField kind="license" id="license" name="license" required />
               <p className="mt-1.5 text-xs text-muted">Le permis original et une pièce d’identité vous seront demandés à l’agence. Ne nous envoyez aucune photo de carte bancaire.</p>
             </div>
           </div>

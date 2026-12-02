@@ -4,7 +4,9 @@ import { useEffect, useState } from 'react';
 import { createReservationAdminAction } from '@/app/admin/actions';
 import { billableDays } from '@/lib/pricing';
 import { parseParisInput } from '@/lib/time';
+import { DocField, NameField, PhoneField, PlaceField } from './fields';
 import { ActionForm, SubmitButton } from './forms';
+import { BIRTH_DATE_MIN, LICENSE_DATE_MIN, birthDateMax, licenseDateMax } from '@/lib/validation';
 
 const euro = (cents: number) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', minimumFractionDigits: cents % 100 === 0 ? 0 : 2 }).format(cents / 100);
 /** « 80 », « 80,50 » → centimes ; champ vide ou invalide → null. */
@@ -35,6 +37,17 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
       {hint && <p className="clear-both mb-4 text-xs text-muted">{hint}</p>}
       <div className={`clear-both grid gap-4 sm:grid-cols-2 ${hint ? '' : 'pt-3'}`}>{children}</div>
     </fieldset>
+  );
+}
+
+function Labeled({ label, id, children }: { label: string; id: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <label className="label" htmlFor={id}>
+        {label}
+      </label>
+      {children}
+    </div>
   );
 }
 
@@ -132,19 +145,33 @@ export function AdminReservationForm({ vehicles, options, debut, fin, vehicleId:
         </Section>
 
         <Section title="Client">
-          <Input label="Nom et prénom" name="name" required autoComplete="off" />
-          <Input label="Téléphone" name="phone" type="tel" required autoComplete="off" />
+          <Labeled label="Nom et prénom" id="name">
+            <NameField id="name" name="name" required autoComplete="off" />
+          </Labeled>
+          <Labeled label="Téléphone" id="phone">
+            <PhoneField id="phone" name="phone" required />
+          </Labeled>
           <Input label="E-mail" name="email" type="email" required autoComplete="off" />
-          <Input label="Adresse complète" name="address" autoComplete="off" />
+          <Labeled label="Adresse complète" id="address">
+            <PlaceField kind="address" id="address" name="address" />
+          </Labeled>
         </Section>
 
         <Section title="Pièces du conducteur" hint="Facultatif à la saisie : ces informations alimentent le contrat et peuvent être complétées plus tard.">
-          <Input label="N° de permis" name="license" autoComplete="off" />
-          <Input label="N° de pièce d’identité" name="idNumber" autoComplete="off" />
-          <Input label="Permis délivré le" name="licenseDate" type="date" />
-          <Input label="Permis délivré à" name="licensePlace" autoComplete="off" />
-          <Input label="Date de naissance" name="birthDate" type="date" />
-          <Input label="Lieu de naissance" name="birthPlace" autoComplete="off" />
+          <Labeled label="N° de permis" id="license">
+            <DocField kind="license" id="license" name="license" />
+          </Labeled>
+          <Labeled label="N° de pièce d’identité" id="idNumber">
+            <DocField kind="id" id="idNumber" name="idNumber" />
+          </Labeled>
+          <Input label="Permis délivré le" name="licenseDate" type="date" min={LICENSE_DATE_MIN} max={licenseDateMax()} />
+          <Labeled label="Permis délivré à" id="licensePlace">
+            <PlaceField kind="city" id="licensePlace" name="licensePlace" />
+          </Labeled>
+          <Input label="Date de naissance" name="birthDate" type="date" min={BIRTH_DATE_MIN} max={birthDateMax()} />
+          <Labeled label="Lieu de naissance" id="birthPlace">
+            <PlaceField kind="city" id="birthPlace" name="birthPlace" />
+          </Labeled>
         </Section>
 
         <Section title="Encaissement immédiat" hint="Facultatif : enregistre en même temps ce que le client règle tout de suite. Le reste pourra être encaissé depuis la fiche.">

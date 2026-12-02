@@ -105,3 +105,26 @@ test('recherche de véhicule : modèle, catégorie et caractéristiques, sans ac
   for (const q of ['42', '042', '0798', 'be', 'ben', 'enali', 'karim boxer', 'u03']) assert.equal(matches(row, q), true, q);
   for (const q of ['99', 'x', 'a', 'en', 'durand']) assert.equal(matches(row, q), false, q);
 });
+
+test('saisie : téléphone, numéros de permis et de pièce, nom et dates contrôlés', async () => {
+  const v = await import('../src/lib/validation');
+  assert.equal(v.formatPhone('0612345678999'), '06 12 34 56 78'); // 10 chiffres au plus
+  assert.equal(v.formatPhone('+33612345678'), '+33 6 12 34 56 78');
+  for (const ok of ['06 12 34 56 78', '0561234567', '+33 6 12 34 56 78', '+32470123456']) assert.equal(v.isValidPhone(ok), true, ok);
+  for (const ko of ['0612', '06123456789', '1612345678', '+3361234567', 'abc']) assert.equal(v.isValidPhone(ko), false, ko);
+  assert.equal(v.normalizeDoc(' 12ab-345 678 ', 16), '12AB345678');
+  assert.equal(v.normalizeDoc('ABCDEFGHIJKLMNOPQRS', v.LICENSE_MAX).length, 16);
+  assert.equal(v.isValidLicense('12AB34567890'), true);
+  assert.equal(v.isValidLicense('AB1'), false);
+  assert.equal(v.isValidIdNumber('X4RTBPFW4'), true);
+  assert.equal(v.isValidIdNumber('1234567890123'), false);
+  assert.equal(v.cleanName('Jean-Pierre 2 L’Écuyer!'), 'Jean-Pierre L’Écuyer');
+  assert.equal(v.isValidName('Zoé'), true);
+  assert.equal(v.isValidName('Gggg 123'), false);
+  const now = new Date('2026-12-02T12:00:00Z');
+  assert.equal(v.birthDateError('2010-01-01', now), 'Le conducteur doit être majeur.');
+  assert.equal(v.birthDateError('1990-03-02', now), null);
+  assert.match(v.licenseDateError('2030-01-01', '1990-03-02', now) ?? '', /invalide/);
+  assert.equal(v.licenseDateError('2000-01-01', '1990-03-02', now), null); // pas de comparaison avec la date de naissance
+  assert.equal(v.licenseDateError('2012-05-14', '1990-03-02', now), null);
+});

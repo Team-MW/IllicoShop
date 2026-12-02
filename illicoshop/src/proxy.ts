@@ -18,7 +18,7 @@ function withCsp(request: NextRequest) {
     "style-src 'self' 'unsafe-inline'",
     `img-src 'self' data: blob: https://upload.wikimedia.org${clerk ? ' https://img.clerk.com' : ''}`,
     "font-src 'self'",
-    `connect-src 'self'${isDev ? ' ws: wss:' : ''}${clerk ? ` https://${clerk} https://clerk-telemetry.com https://*.clerk.com https://*.clerk.com:*` : ''}`,
+    `connect-src 'self' https://data.geopf.fr${isDev ? ' ws: wss:' : ''}${clerk ? ` https://${clerk} https://clerk-telemetry.com https://*.clerk.com https://*.clerk.com:*` : ''}`,
     ...(clerk ? ["worker-src 'self' blob:", 'frame-src https://challenges.cloudflare.com'] : []),
     "object-src 'none'",
     "base-uri 'self'",

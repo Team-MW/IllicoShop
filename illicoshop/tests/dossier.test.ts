@@ -72,8 +72,8 @@ test('pièces du dossier : type réel vérifié, stockage privé, suppression', 
 
 test('fiche client complétée par l’agence et signature du contrat', async () => {
   const res = (await getStore().read()).reservations[0];
-  await svc.updateCustomer(res.id, { ...res.customer, address: '1 rue de l’Exemple, 31000 Toulouse', birthDate: '1990-05-17', idNumber: 'X1234', licenseDate: '2010-09-01' }, 'agent@test');
-  await assert.rejects(svc.updateCustomer(res.id, { ...res.customer, birthDate: '17/05/1990' }, 'agent@test'), /Date invalide/);
+  await svc.updateCustomer(res.id, { ...res.customer, address: '1 rue de l’Exemple, 31000 Toulouse', birthDate: '1990-05-17', idNumber: 'X12345678', licenseDate: '2010-09-01' }, 'agent@test');
+  await assert.rejects(svc.updateCustomer(res.id, { ...res.customer, birthDate: '17/05/1990' }, 'agent@test'), /Date de naissance invalide/);
   await assert.rejects(svc.updateCustomer(res.id, { ...res.customer, email: 'pas-un-email' }, 'agent@test'), /e-mail/);
   await svc.setContractSigned(res.id, true, 'agent@test');
   const after = (await getStore().read()).reservations.find((r) => r.id === res.id)!;
@@ -217,7 +217,7 @@ test('mode table SQL : initialisation, reprise des données, aucune écriture pe
 
 test('retour : frais ajoutés au reste dû (km, retard, carburant), départ bloqué tant que le véhicule précédent n’est pas rentré', async () => {
   const mk = async (startUtc: number, days: number, email: string) => {
-    const r = await svc.createReservation({ vehicleId: 'U05', startUtc, endUtc: startUtc + days * DAY, optionIds: [], customer: { name: 'Client Retour', email, phone: '06 00 00 00 01', licenseNumber: 'X' }, idempotencyKey: null, source: 'agence', actor: 'agent@test', depositOverrideCents: 0, pricePerDayOverrideCents: 10000 });
+    const r = await svc.createReservation({ vehicleId: 'U05', startUtc, endUtc: startUtc + days * DAY, optionIds: [], customer: { name: 'Client Retour', email, phone: '06 00 00 00 01', licenseNumber: 'AB12345' }, idempotencyKey: null, source: 'agence', actor: 'agent@test', depositOverrideCents: 0, pricePerDayOverrideCents: 10000 });
     await svc.recordManualPayment(r.id, { amountCents: r.quote.totalCents, means: 'especes', note: '' }, 'agent@test');
     await svc.updateDossier(r.id, { licenseChecked: true, idChecked: true }, 'agent@test');
     await svc.setContractSigned(r.id, true, 'agent@test');
@@ -265,7 +265,7 @@ test('retour : frais ajoutés au reste dû (km, retard, carburant), départ bloq
 
 test('validation : e-mail de confirmation tenté et noté (sans SMTP : échec propre), caution « aucune » décidée par l’agence', async () => {
   const startUtc = Date.now() + 20 * DAY;
-  const r = await svc.createReservation({ vehicleId: 'U06', startUtc, endUtc: startUtc + DAY, optionIds: [], customer: { name: 'Léa Martin', email: 'lea@example.org', phone: '06 00 00 00 02', licenseNumber: 'Y' }, idempotencyKey: null, source: 'agence', actor: 'agent@test' });
+  const r = await svc.createReservation({ vehicleId: 'U06', startUtc, endUtc: startUtc + DAY, optionIds: [], customer: { name: 'Léa Martin', email: 'lea@example.org', phone: '06 00 00 00 02', licenseNumber: 'CD67890' }, idempotencyKey: null, source: 'agence', actor: 'agent@test' });
   const { confirmationEmail } = await import('../src/lib/emails');
   const db = await getStore().read();
   const mail = confirmationEmail(db, db.reservations.find((x) => x.id === r.id)!);

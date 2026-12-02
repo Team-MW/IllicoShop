@@ -8,6 +8,8 @@ import type { ActionState } from '@/lib/action';
 import { IDLE } from '@/lib/action';
 import { CLEANLINESS, EQUIPMENT, FUEL_LEVELS, boxKey } from '@/lib/contract';
 import { SignaturePad } from './SignaturePad';
+import { DocField, PlaceField } from './fields';
+import { BIRTH_DATE_MIN, ID_MAX, ID_MIN, LICENSE_DATE_MIN, LICENSE_MAX, LICENSE_MIN, birthDateError, birthDateMax, isValidIdNumber, isValidLicense, licenseDateError, licenseDateMax } from '@/lib/validation';
 
 const euro = (cents: number) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', minimumFractionDigits: cents % 100 === 0 ? 0 : 2 }).format(cents / 100);
 /** « 12 », « 12,50 » → centimes ; vide ou invalide → 0. */
@@ -202,7 +204,15 @@ export function HandoverWizard(p: HandoverProps) {
   const ci = p.customerInfo;
   const [info, setInfo] = useState<CustomerInfo>(() => ({ licenseNumber: ci?.licenseNumber ?? '', licenseDate: ci?.licenseDate ?? '', licensePlace: ci?.licensePlace ?? '', idNumber: ci?.idNumber ?? '', address: ci?.address ?? '', birthDate: ci?.birthDate ?? '', birthPlace: ci?.birthPlace ?? '' }));
   const setI = (k: keyof CustomerInfo, v: string) => setInfo((cur) => ({ ...cur, [k]: v }));
-  const infoOk = !!info.licenseNumber.trim() && /^\d{4}-\d{2}-\d{2}$/.test(info.licenseDate) && !!info.idNumber.trim() && info.address.trim().length >= 8 && /^\d{4}-\d{2}-\d{2}$/.test(info.birthDate);
+  // Contrôles affichés sous chaque champ dès qu'il est rempli (un champ vide obligatoire bloque simplement « Valider et continuer »).
+  const infoErrors: Partial<Record<keyof CustomerInfo, string>> = {
+    ...(info.licenseNumber && !isValidLicense(info.licenseNumber) ? { licenseNumber: `Lettres et chiffres, de ${LICENSE_MIN} à ${LICENSE_MAX} caractères.` } : {}),
+    ...(info.idNumber && !isValidIdNumber(info.idNumber) ? { idNumber: `Lettres et chiffres, de ${ID_MIN} à ${ID_MAX} caractères.` } : {}),
+    ...(info.birthDate && birthDateError(info.birthDate) ? { birthDate: birthDateError(info.birthDate)! } : {}),
+    ...(info.licenseDate && licenseDateError(info.licenseDate, info.birthDate) ? { licenseDate: licenseDateError(info.licenseDate, info.birthDate)! } : {}),
+    ...(info.address && info.address.trim().length < 8 ? { address: 'Adresse incomplète : numéro, rue, code postal et ville.' } : {}),
+  };
+  const infoOk = !!info.licenseNumber && !!info.idNumber && !!info.birthDate && !!info.licenseDate && info.address.trim().length >= 8 && Object.keys(infoErrors).length === 0;
   // Actions rapides de la première étape (valider, encaisser, caution) : envoyées à part, sans quitter le parcours.
   const [quickAction, setQuickBusy] = useState<string | null>(null);
   // Après une action, l'écran se met à jour avec les données du serveur : les boutons restent bloqués le temps de cette mise à jour.
@@ -293,7 +303,7 @@ export function HandoverWizard(p: HandoverProps) {
         ...(pre.caution ? [{ id: 'caution', title: 'Caution', help: 'Prenez l’empreinte au terminal, ou indiquez qu’il n’y a pas de caution.', ok: r.deposit === 'ok' || r.deposit === 'none', why: 'Enregistrez la caution ou choisissez « Pas de caution ».' }] : []),
         ...(pre.vehicule ? [{ id: 'vehicule', title: 'Véhicule disponible ?', help: 'Le véhicule doit être rentré de la location précédente.', ok: !r.stillOut, why: 'Faites d’abord le retour de la location précédente.' }] : []),
         { id: 'client', title: 'Papiers du client', help: 'Contrôlez les originaux, pas des photos.', ok: license && idDoc, why: 'Les deux pièces doivent être vérifiées.' },
-        { id: 'infos', title: 'Informations du client', help: 'Recopiez-les depuis le permis et la pièce d’identité : elles figurent sur le contrat.', ok: infoOk, why: 'Complétez les champs marqués d’un astérisque.' },
+        { id: 'infos', title: 'Informations du client', help: 'Recopiez-les depuis le permis et la pièce d’identité : elles figurent sur le contrat.', ok: infoOk, why: Object.keys(infoErrors).length ? 'Corrigez les champs en rouge.' : 'Complétez les champs marqués d’un astérisque.' },
         { id: 'km', title: 'Kilométrage', help: 'Relevez le compteur du véhicule.', ok: kmOk, why: 'Saisissez le kilométrage affiché au compteur.' },
         { id: 'carburant', title: 'Carburant', help: 'Niveau de la jauge au départ.', ok: !!fuel, why: 'Choisissez le niveau de carburant.' },
         { id: 'etat', title: 'Propreté et équipements', help: 'Cochez ce qui est présent et en ordre.', ok: true },
@@ -637,31 +647,43 @@ export function HandoverWizard(p: HandoverProps) {
           <div {...show('infos')} className={panel}>
             {(
               [
-                ['licenseNumber', 'N° de permis *', 'text', '12AB34567'],
-                ['licenseDate', 'Permis délivré le *', 'date', ''],
-                ['licensePlace', 'Permis délivré à', 'text', 'Préfecture ou pays'],
-                ['idNumber', 'N° de pièce d’identité *', 'text', 'Carte d’identité ou passeport'],
-                ['birthDate', 'Date de naissance *', 'date', ''],
-                ['birthPlace', 'Lieu de naissance', 'text', 'Ville'],
-                ['address', 'Adresse complète *', 'text', 'N°, rue, code postal, ville'],
+                ['licenseNumber', 'N° de permis *'],
+                ['licenseDate', 'Permis délivré le *'],
+                ['licensePlace', 'Permis délivré à'],
+                ['idNumber', 'N° de pièce d’identité *'],
+                ['birthDate', 'Date de naissance *'],
+                ['birthPlace', 'Lieu de naissance'],
+                ['address', 'Adresse complète *'],
               ] as const
-            ).map(([k2, label, type, ph]) => (
-              <div key={k2}>
-                <label htmlFor={`hw-${k2}`} className="block text-sm font-bold tracking-wide text-muted uppercase">
-                  {label}
-                </label>
-                <input
-                  id={`hw-${k2}`}
-                  type={type}
-                  value={info[k2]}
-                  onChange={(e) => setI(k2, e.target.value.slice(0, k2 === 'address' ? 300 : 120))}
-                  placeholder={ph}
-                  autoComplete="off"
-                  autoCapitalize={k2 === 'licenseNumber' || k2 === 'idNumber' ? 'characters' : undefined}
-                  className="input mt-1 h-14 text-base"
-                />
-              </div>
-            ))}
+            ).map(([k2, label]) => {
+              const big = 'input mt-1 h-14 text-base';
+              const err = infoErrors[k2];
+              return (
+                <div key={k2}>
+                  <label htmlFor={`hw-${k2}`} className="block text-sm font-bold tracking-wide text-muted uppercase">
+                    {label}
+                  </label>
+                  {k2 === 'licenseNumber' || k2 === 'idNumber' ? (
+                    <DocField kind={k2 === 'licenseNumber' ? 'license' : 'id'} id={`hw-${k2}`} value={info[k2]} onValueChange={(v) => setI(k2, v)} className={big} />
+                  ) : k2 === 'address' || k2 === 'licensePlace' || k2 === 'birthPlace' ? (
+                    <div className="mt-1">
+                      <PlaceField kind={k2 === 'address' ? 'address' : 'city'} id={`hw-${k2}`} value={info[k2]} onValueChange={(v) => setI(k2, v)} className="input h-14 text-base" />
+                    </div>
+                  ) : (
+                    <input
+                      id={`hw-${k2}`}
+                      type="date"
+                      value={info[k2]}
+                      onChange={(e) => setI(k2, e.target.value)}
+                      min={k2 === 'birthDate' ? BIRTH_DATE_MIN : LICENSE_DATE_MIN}
+                      max={k2 === 'birthDate' ? birthDateMax() : licenseDateMax()}
+                      className={big}
+                    />
+                  )}
+                  {err && <p className="mt-1 text-sm font-semibold text-red-700">{err}</p>}
+                </div>
+              );
+            })}
             <p className="text-xs text-muted">* obligatoire. Ces informations sont reprises sur le contrat de location.</p>
           </div>
         )}

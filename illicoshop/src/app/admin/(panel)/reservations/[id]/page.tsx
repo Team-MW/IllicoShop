@@ -4,6 +4,8 @@ import { notFound } from 'next/navigation';
 import { Badge } from '@/components/Badge';
 import { Details, Empty, Field, PageHeader, Panel } from '@/components/admin';
 import { CopyButton } from '@/components/CopyButton';
+import { DocField, NameField, PhoneField, PlaceField } from '@/components/fields';
+import { BIRTH_DATE_MIN, LICENSE_DATE_MIN, birthDateMax, licenseDateMax } from '@/lib/validation';
 import { ActionForm, SubmitButton } from '@/components/forms';
 import * as A from '../../../actions';
 import { requireUser, roleAtLeast } from '@/lib/auth';
@@ -23,6 +25,17 @@ const TRANSITION_LABEL: Record<string, [string, string]> = {
   refusee: ['Refuser', 'btn btn-danger btn-sm'],
   annulee: ['Annuler', 'btn btn-danger btn-sm'],
 };
+
+function LabeledField({ label, id, children }: { label: string; id: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <label className="label" htmlFor={id}>
+        {label}
+      </label>
+      {children}
+    </div>
+  );
+}
 
 export default async function ReservationDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const user = await requireUser('agent');
@@ -132,16 +145,30 @@ export default async function ReservationDetailPage({ params, searchParams }: { 
               <ActionForm action={A.updateCustomerAction} className="grid gap-3 sm:grid-cols-2">
                 <Id id={res.id} />
                 <fieldset disabled={res.status === 'cloturee'} className="contents">
-                  <Field label="Nom et prénom" name="name" defaultValue={res.customer.name} required />
-                  <Field label="Téléphone" name="phone" defaultValue={res.customer.phone} required />
+                  <LabeledField label="Nom et prénom" id="c-name">
+                    <NameField id="c-name" name="name" defaultValue={res.customer.name} required />
+                  </LabeledField>
+                  <LabeledField label="Téléphone" id="c-phone">
+                    <PhoneField id="c-phone" name="phone" defaultValue={res.customer.phone} required />
+                  </LabeledField>
                   <Field label="E-mail" name="email" type="email" defaultValue={res.customer.email} required />
-                  <Field label="Adresse complète" name="address" defaultValue={res.customer.address ?? ''} />
-                  <Field label="Date de naissance" name="birthDate" type="date" defaultValue={res.customer.birthDate ?? ''} />
-                  <Field label="Lieu de naissance" name="birthPlace" defaultValue={res.customer.birthPlace ?? ''} />
-                  <Field label="N° de permis" name="licenseNumber" defaultValue={res.customer.licenseNumber} />
-                  <Field label="N° de pièce d’identité" name="idNumber" defaultValue={res.customer.idNumber ?? ''} />
-                  <Field label="Permis délivré le" name="licenseDate" type="date" defaultValue={res.customer.licenseDate ?? ''} />
-                  <Field label="Permis délivré à" name="licensePlace" defaultValue={res.customer.licensePlace ?? ''} />
+                  <LabeledField label="Adresse complète" id="c-address">
+                    <PlaceField kind="address" id="c-address" name="address" defaultValue={res.customer.address ?? ''} />
+                  </LabeledField>
+                  <Field label="Date de naissance" name="birthDate" type="date" min={BIRTH_DATE_MIN} max={birthDateMax()} defaultValue={res.customer.birthDate ?? ''} />
+                  <LabeledField label="Lieu de naissance" id="c-birthPlace">
+                    <PlaceField kind="city" id="c-birthPlace" name="birthPlace" defaultValue={res.customer.birthPlace ?? ''} />
+                  </LabeledField>
+                  <LabeledField label="N° de permis" id="c-license">
+                    <DocField kind="license" id="c-license" name="licenseNumber" defaultValue={res.customer.licenseNumber} />
+                  </LabeledField>
+                  <LabeledField label="N° de pièce d’identité" id="c-idNumber">
+                    <DocField kind="id" id="c-idNumber" name="idNumber" defaultValue={res.customer.idNumber ?? ''} />
+                  </LabeledField>
+                  <Field label="Permis délivré le" name="licenseDate" type="date" min={LICENSE_DATE_MIN} max={licenseDateMax()} defaultValue={res.customer.licenseDate ?? ''} />
+                  <LabeledField label="Permis délivré à" id="c-licensePlace">
+                    <PlaceField kind="city" id="c-licensePlace" name="licensePlace" defaultValue={res.customer.licensePlace ?? ''} />
+                  </LabeledField>
                 </fieldset>
                 <div className="sm:col-span-2">
                   <SubmitButton className="btn btn-dark btn-sm">Enregistrer la fiche</SubmitButton>

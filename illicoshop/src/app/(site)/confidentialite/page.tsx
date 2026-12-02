@@ -17,6 +17,8 @@ export default async function PrivacyPage() {
         <li>Demande « avec chauffeur » : nom, e-mail, téléphone et description du besoin.</li>
         <li>Paiement : uniquement les références de transaction fournies par le prestataire de paiement et, pour un paiement à l’agence, la référence du ticket et les quatre derniers chiffres de la carte.</li>
       </ul>
+      <h2>Suggestions d’adresse</h2>
+      <p>Lorsqu’une adresse ou une commune est saisie, le texte tapé est envoyé à la Base Adresse Nationale (Géoplateforme de l’IGN, service public) pour proposer des suggestions. Aucune autre donnée n’y est transmise.</p>
       <h2>Ce que nous ne collectons jamais</h2>
       <p>Le numéro complet de votre carte bancaire, son cryptogramme et toute photo de carte. La saisie de la carte se fait exclusivement sur la page sécurisée du prestataire de paiement (Stripe).</p>
       <h2>Utilisation</h2>
