@@ -1,5 +1,5 @@
 import { computeTotals } from './finance';
-import { getConfig } from './config';
+import { mailSiteUrl } from './config';
 import { fmtDateTime } from './time';
 import type { Db, Reservation } from './types';
 
@@ -10,7 +10,7 @@ const euro = (cents: number) => new Intl.NumberFormat('fr-FR', { style: 'currenc
 export function confirmationEmail(db: Db, res: Reservation): { subject: string; html: string; text: string } {
   const a = db.settings.agency;
   const t = computeTotals(res, db.payments);
-  const track = `${getConfig().publicUrl}/suivi?token=${res.token}`;
+  const track = `${mailSiteUrl()}/suivi?token=${res.token}`;
   const first = res.customer.name.trim().split(/\s+/)[0] || res.customer.name;
   const where = `${a.address}, ${a.zip} ${a.city}`;
   const deposit = res.depositCents === null ? 'montant communiqué par l’agence avant le départ' : res.depositCents === 0 ? 'aucune' : `${euro(res.depositCents)} (empreinte bancaire, non débitée)`;

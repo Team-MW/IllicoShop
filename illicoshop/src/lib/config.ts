@@ -106,3 +106,14 @@ export function clerkFrontendHost(): string | null {
 export function isHosted(cfg: AppConfig = getConfig()): boolean {
   return !/^https?:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(cfg.publicUrl);
 }
+
+/**
+ * Adresse du site à mettre dans les e-mails : toujours le site en ligne, jamais « localhost »,
+ * même quand un e-mail part d'un poste de développement (MAIL_SITE_URL permet de la changer, ex. nom de domaine définitif).
+ */
+export function mailSiteUrl(): string {
+  const cfg = getConfig();
+  const explicit = process.env.MAIL_SITE_URL?.trim();
+  if (explicit) return explicit.replace(/\/+$/, '');
+  return /^https?:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(cfg.publicUrl) ? 'https://illicoshop.vercel.app' : cfg.publicUrl;
+}
