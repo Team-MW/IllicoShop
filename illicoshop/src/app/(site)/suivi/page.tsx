@@ -83,8 +83,12 @@ export default async function SuiviPage({ searchParams }: { searchParams: Promis
   const currentIndex = steps.findIndex((st) => !st.done);
   const nextStep = stopped
     ? STATUS_HELP[res.status]
-    : res.status === 'cloturee' || res.status === 'terminee' || res.status === 'en_cours'
-      ? STATUS_HELP[res.status]
+    : (res.status === 'terminee' || res.status === 'en_cours') && payAmount > 0
+      ? res.status === 'terminee'
+        ? `Le véhicule a été rendu. Il reste ${euro(payAmount)} à régler (frais constatés au retour) : payez en ligne ci-dessous ou à l’agence.`
+        : `Il reste ${euro(payAmount)} à régler : payez en ligne ci-dessous ou à l’agence.`
+      : res.status === 'cloturee' || res.status === 'terminee' || res.status === 'en_cours'
+        ? STATUS_HELP[res.status]
       : unpaid
         ? holdsSlot(res, now)
           ? `Réglez ${euro(payAmount)} ci-dessous pour valider votre réservation. Le véhicule vous est retenu jusqu’à ${fmtTime(res.holdUntil!)}.`
