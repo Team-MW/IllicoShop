@@ -92,8 +92,22 @@ export interface AuthState {
  * Profil Clerk gardé 30 secondes en mémoire : sans cela, chaque page de l'espace agence attendrait
  * une réponse de l'API Clerk. Un changement de rôle est donc pris en compte en 30 secondes au plus
  * (immédiatement sur le serveur qui l'a effectué, voir `forgetClerkUser`).
+ * Si l'API Clerk ne répond pas (coupure réseau, limite de requêtes), le dernier profil connu reste utilisé
+ * jusqu'à 30 minutes : la session elle-même a déjà été vérifiée localement, seul le profil est relu.
  */
 const CLERK_TTL_MS = 30_000;
+const CLERK_STALE_MS = 30 * 60_000;
+
+/** Lecture du profil Clerk avec un nouvel essai en cas d'erreur passagère. */
+async function fetchClerkUser(currentUser: () => Promise<Awaited<ReturnType<typeof import('@clerk/nextjs/server').currentUser>>>) {
+  try {
+    return await currentUser();
+  } catch (first) {
+    console.error('[auth] lecture du profil Clerk impossible, nouvel essai', first);
+    await new Promise((r) => setTimeout(r, 600));
+    return currentUser();
+  }
+}
 const clerkCache = new Map<string, { at: number; state: AuthState }>();
 
 export function forgetClerkUser(userId?: string): void {
@@ -112,7 +126,14 @@ async function clerkState(): Promise<AuthState> {
     clerkCache.set(userId, { at: Date.now(), state });
     return state;
   };
-  const cu = await currentUser();
+  let cu: Awaited<ReturnType<typeof currentUser>>;
+  try {
+    cu = await fetchClerkUser(currentUser);
+  } catch (e) {
+    if (hit && Date.now() - hit.at < CLERK_STALE_MS) return hit.state;
+    console.error('[auth] profil Clerk indisponible', e);
+    throw new AppError('Le service de connexion ne répond pas pour le moment. Réessayez dans quelques secondes.', 503);
+  }
   if (!cu || cu.banned) return { user: null, pendingEmail: null };
   const primary = cu.primaryEmailAddress;
   const email = (primary?.emailAddress ?? '').toLowerCase();
