@@ -8,7 +8,7 @@ import { getStore } from '@/lib/db';
 import { computeTotals, currentDeposit, depositView, depositWindowOpensAt, onlinePaymentAmount } from '@/lib/finance';
 import { DEPOSIT_LABEL, DEPOSIT_TONE, METHOD_LABEL, STATUS_LABEL, STATUS_TONE, euro, euroOr } from '@/lib/format';
 import { holdsSlot } from '@/lib/availability';
-import { lateInfo } from '@/lib/lateness';
+import { fmtDuration, lateInfo } from '@/lib/lateness';
 import { cleanupExpired, extensionPreview, findByToken } from '@/lib/services';
 import { fmtDateTime, fmtShortDate, fmtShortDateTime, fmtTime } from '@/lib/time';
 import type { ReservationStatus } from '@/lib/types';
@@ -173,6 +173,11 @@ export default async function SuiviPage({ searchParams }: { searchParams: Promis
             <div>
               <dt className="text-muted">Retour</dt>
               <dd className="font-semibold">{fmtDateTime(res.endUtc)}</dd>
+              {res.return?.lateMs !== undefined && (
+                <dd className={`text-sm ${res.return.lateMs > 0 ? 'text-red-700' : 'text-emerald-700'}`}>
+                  {res.return.lateMs > 0 ? `Rendu le ${fmtDateTime(res.return.atUtc)}, avec ${fmtDuration(res.return.lateMs)} de retard` : `Rendu à l’heure, le ${fmtDateTime(res.return.atUtc)}`}
+                </dd>
+              )}
             </div>
             <div>
               <dt className="text-muted">Agence</dt>

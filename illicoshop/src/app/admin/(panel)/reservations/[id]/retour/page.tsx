@@ -9,6 +9,8 @@ import { getStore } from '@/lib/db';
 import { computeTotals } from '@/lib/finance';
 import { STATUS_LABEL } from '@/lib/format';
 import { lateDays } from '@/lib/services';
+import { lateInfo } from '@/lib/lateness';
+import { fmtDateTime } from '@/lib/time';
 
 export const metadata: Metadata = { title: 'Retour du véhicule' };
 
@@ -51,6 +53,11 @@ export default async function ReturnPage({ params, searchParams }: { params: Pro
       includedKm={res.quote.includedKm}
       extraKmCents={res.quote.extraKmCents}
       lateDays={lateDays(res, Date.now())}
+      plannedEndLabel={fmtDateTime(res.endUtc)}
+      late={(() => {
+        const l = lateInfo(res, Date.now());
+        return l ? { label: l.label, days: l.days, feeCents: l.feeCents } : null;
+      })()}
       pricePerDayCents={res.quote.pricePerDayCents}
       saved={res.contract?.fields ?? {}}
       rev={res.contract?.filledAt ?? 0}

@@ -63,6 +63,9 @@ export interface HandoverProps {
   extraKmCents: number | null;
   /** Retour : jours de retard constatés à l'ouverture du parcours, et tarif journalier du contrat. */
   lateDays: number;
+  /** Retour : heure prévue (déjà mise en forme) et retard constaté à l'ouverture du parcours (null = à l'heure). */
+  plannedEndLabel?: string;
+  late?: { label: string; days: number; feeCents: number } | null;
   pricePerDayCents: number;
   /** Saisie déjà enregistrée dans le contrat (reprise d'un parcours interrompu). */
   saved: Record<string, string>;
@@ -344,6 +347,7 @@ export function HandoverWizard(p: HandoverProps) {
         { id: 'recap', title: 'Vérification', help: 'Relisez avant de valider le départ.', ok: true },
       ]
     : [
+        { id: 'heure', title: 'Heure de retour', help: p.plannedEndLabel ? `Retour prévu le ${p.plannedEndLabel}.` : '', ok: true },
         { id: 'km', title: 'Kilométrage', help: p.departureKm === null ? 'Relevez le compteur.' : `Au départ : ${p.departureKm.toLocaleString('fr-FR')} km.`, ok: kmOk, why: kmNum !== null && p.departureKm !== null && kmNum < p.departureKm ? 'Le kilométrage de retour ne peut pas être inférieur à celui du départ.' : 'Saisissez le kilométrage affiché au compteur.' },
         { id: 'carburant', title: 'Carburant', help: p.departureFuel ? `Au départ : ${p.departureFuel}.` : 'Niveau de la jauge au retour.', ok: !!fuel, why: 'Choisissez le niveau de carburant.' },
         { id: 'etat', title: 'Propreté et équipements', help: 'Cochez ce qui est rendu et en ordre.', ok: true },
@@ -780,6 +784,31 @@ export function HandoverWizard(p: HandoverProps) {
           </div>
         )}
 
+        {!dep && (
+          <div {...show('heure')} className={panel}>
+            {p.late ? (
+              <div className="rounded-2xl border-2 border-red-300 bg-red-50 px-4 py-4 text-red-900">
+                <p className="flex items-center gap-3 text-xl font-extrabold">
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-red-600 text-base text-white" aria-hidden="true">
+                    !
+                  </span>
+                  En retard de {p.late.label}
+                </p>
+                <p className="mt-2 text-base">
+                  {p.late.days > 0
+                    ? `${p.late.days} jour${p.late.days > 1 ? 's' : ''} de retard, soit ${euro(p.late.feeCents)} au tarif du contrat. Le montant est proposé au décompte : vous pourrez le retirer pour un geste commercial.`
+                    : 'Dans la marge d’une heure : rien n’est facturé.'}
+                </p>
+                <p className="mt-2 text-sm">Le retard sera noté dans le dossier et sur l’état des lieux.</p>
+              </div>
+            ) : (
+              <p className="flex items-center gap-3 rounded-2xl border-2 border-ink bg-lime/25 px-4 py-4 text-xl font-extrabold">
+                <Tick on /> Rendu à l’heure
+              </p>
+            )}
+          </div>
+        )}
+
         <div {...show('km')} className={panel}>
           <label htmlFor="hw-km" className="sr-only">
             Kilométrage au compteur
@@ -981,6 +1010,7 @@ export function HandoverWizard(p: HandoverProps) {
             {dep && (pre.validation || pre.encaissement || pre.caution || pre.vehicule) && recapRow('Validation, paiement, caution', readyOk ? 'En règle' : 'À régler', pre.validation ? 'validation' : pre.encaissement ? 'encaissement' : pre.caution ? 'caution' : 'vehicule')}
             {dep && recapRow('Client', `Permis ${info.licenseNumber || '—'} · pièce ${info.idNumber || '—'}`, 'infos')}
             {dep && recapRow('Papiers du client', license && idDoc ? 'Vérifiés' : 'À vérifier', 'client')}
+            {!dep && recapRow('Ponctualité', p.late ? `En retard de ${p.late.label}` : 'À l’heure', 'heure')}
             {recapRow('Kilométrage', kmNum === null ? '—' : `${kmNum.toLocaleString('fr-FR')} km`, 'km')}
             {recapRow('Carburant', fuel || '—', 'carburant')}
             {recapRow('Propreté', clean.length === CLEANLINESS.length ? 'Intérieur et extérieur propres' : clean.length ? clean.join(', ') : 'Rien de coché', 'etat')}

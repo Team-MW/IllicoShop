@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation';
 import { Badge } from '@/components/Badge';
 import { Details, Empty, Field, PageHeader, Panel } from '@/components/admin';
 import { CopyButton } from '@/components/CopyButton';
-import { lateInfo } from '@/lib/lateness';
+import { fmtDuration, lateInfo } from '@/lib/lateness';
 import { DocField, NameField, PhoneField, PlaceField } from '@/components/fields';
 import { BIRTH_DATE_MIN, LICENSE_DATE_MIN, birthDateMax, licenseDateMax } from '@/lib/validation';
 import { ActionForm, SubmitButton } from '@/components/forms';
@@ -529,6 +529,13 @@ export default async function ReservationDetailPage({ params, searchParams }: { 
               <span className="label">Retour</span>
               {res.return ? (
                 <p className="text-sm">
+                  {res.return.lateMs !== undefined && (
+                    <span className={`mb-1.5 block font-semibold ${res.return.lateMs > 0 ? 'text-red-700' : 'text-emerald-700'}`}>
+                      {res.return.lateMs > 0
+                        ? `Rendu avec ${fmtDuration(res.return.lateMs)} de retard (prévu le ${fmtShortDateTime(res.endUtc)})${res.return.lateDaysCharged ? ` · ${res.return.lateDaysCharged} jour${res.return.lateDaysCharged > 1 ? 's' : ''} de retard facturé${res.return.lateDaysCharged > 1 ? 's' : ''}` : ' · retard non facturé'}`
+                        : 'Rendu à l’heure'}
+                    </span>
+                  )}
                   {fmtShortDateTime(res.return.atUtc)} · {res.return.km} km ({km} km parcourus) · carburant : {res.return.fuel}
                   {res.return.notes && <span className="block text-muted">Remarques : {res.return.notes}</span>}
                   {extraKm !== null && extraKm > 0 && (

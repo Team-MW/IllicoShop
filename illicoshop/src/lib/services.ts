@@ -17,7 +17,7 @@ import { hashPassword, verifyPassword } from './password';
 import { getProvider, ProviderError, type PaymentEvent } from './payments';
 import { billableDays, computeQuote } from './pricing';
 import { confirmationEmail } from './emails';
-import { lateDays } from './lateness';
+import { fmtDuration, lateDays } from './lateness';
 import { ID_MAX, ID_MIN, LICENSE_MAX, LICENSE_MIN, PHONE_HINT, birthDateError, formatPhone, isValidIdNumber, isValidLicense, isValidName, isValidPhone, licenseDateError, normalizeDoc } from './validation';
 import { sendMail, type MailResult } from './mail';
 import { DAY, HOUR, addParisDays, fmtDateTime, parisYear } from './time';
@@ -1134,6 +1134,7 @@ export async function recordReturn(resId: string, input: { km: number; fuel: str
     assertKmFuel(input.km, input.fuel);
     if (input.km < res.departure.km) throw new AppError('Le kilométrage de retour est inférieur à celui du départ.');
     const now = Date.now();
+    let chargedLateDays = 0;
     const added: QuoteLine[] = [];
     const add = (id: string, label: string, cents: number) => {
       if (!Number.isInteger(cents) || cents < 0 || cents > 2_000_000) throw new AppError(`${label} : montant invalide.`);
@@ -1144,6 +1145,7 @@ export async function recordReturn(resId: string, input: { km: number; fuel: str
       const extraKm = res.quote.includedKm === null ? 0 : Math.max(0, input.km - res.departure.km - res.quote.includedKm);
       if (extraKm > 0 && res.quote.extraKmCents !== null) add('retour_km', `Kilomètres supplémentaires (${extraKm} km)`, extraKm * res.quote.extraKmCents);
       const late = lateDays(res, now);
+      if (c.lateDays && late > 0) chargedLateDays = late;
       if (c.lateDays && late > 0) add('retour_retard', `Retard à la restitution (${late} jour${late > 1 ? 's' : ''})`, late * res.quote.pricePerDayCents);
       add('retour_carburant', 'Carburant manquant', c.fuelCents ?? 0);
       add('retour_autres', (c.otherLabel ?? '').trim().slice(0, 80) || 'Autres frais', c.otherCents ?? 0);
@@ -1154,9 +1156,12 @@ export async function recordReturn(resId: string, input: { km: number; fuel: str
       const optionsCents = lines.reduce((sum, l) => sum + l.totalCents, 0);
       res.quote = { ...res.quote, lines, optionsCents, totalCents: res.quote.rentalCents + optionsCents };
     }
-    res.return = { atUtc: now, km: input.km, fuel: input.fuel.trim(), notes: input.notes.trim().slice(0, 2000), by: actor };
-    pushStatus(res, 'terminee', actor, addedCents ? `Frais de retour : ${euros(addedCents)}` : undefined);
-    audit(db, actor, 'reservation.retour', res.number, `${input.km} km · carburant ${input.fuel}${addedCents ? ` · frais ${euros(addedCents)}` : ''}`);
+    // Retard noté dans le dossier, qu'il soit facturé ou non.
+    const lateMs = Math.max(0, now - res.endUtc);
+    const lateText = lateMs > 0 ? `rendu avec ${fmtDuration(lateMs)} de retard${chargedLateDays ? ` (${chargedLateDays} jour${chargedLateDays > 1 ? 's' : ''} facturé${chargedLateDays > 1 ? 's' : ''})` : ' (non facturé)'}` : 'rendu à l’heure';
+    res.return = { atUtc: now, km: input.km, fuel: input.fuel.trim(), notes: input.notes.trim().slice(0, 2000), by: actor, lateMs, lateDaysCharged: chargedLateDays };
+    pushStatus(res, 'terminee', actor, `${lateText.charAt(0).toUpperCase()}${lateText.slice(1)}${addedCents ? ` · frais de retour : ${euros(addedCents)}` : ''}`);
+    audit(db, actor, 'reservation.retour', res.number, `${input.km} km · carburant ${input.fuel} · ${lateText}${addedCents ? ` · frais ${euros(addedCents)}` : ''}`);
     return { addedCents };
   });
 }

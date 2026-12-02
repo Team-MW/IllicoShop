@@ -154,7 +154,17 @@ export interface Reservation {
   createdAt: number;
   dossier: { licenseChecked: boolean; idChecked: boolean; verifiedAt: number | null; verifiedBy: string | null };
   departure: { atUtc: number; km: number; fuel: string; by: string } | null;
-  return: { atUtc: number; km: number; fuel: string; notes: string; by: string } | null;
+  return: {
+    atUtc: number;
+    km: number;
+    fuel: string;
+    notes: string;
+    by: string;
+    /** Retard constaté à la restitution (0 = rendu à l'heure). Absent sur les retours enregistrés avant cette information. */
+    lateMs?: number;
+    /** Jours de retard facturés au client (0 = retard non facturé ou dans la marge). */
+    lateDaysCharged?: number;
+  } | null;
   closedAt: number | null;
   /** Réservation en attente de paiement : le créneau est retenu jusqu'à cet instant, puis se libère. */
   holdUntil?: number | null;

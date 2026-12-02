@@ -5,7 +5,7 @@ import { getStore } from '@/lib/db';
 import { computeTotals, currentDeposit, depositView } from '@/lib/finance';
 import { euro } from '@/lib/format';
 import { mailConfigured } from '@/lib/mail';
-import { lateInfo } from '@/lib/lateness';
+import { fmtDuration, lateInfo } from '@/lib/lateness';
 import { cleanupExpired } from '@/lib/services';
 import { fmtDate, fmtShortDate, fmtTime, parisDayStart } from '@/lib/time';
 import type { Reservation } from '@/lib/types';
@@ -197,7 +197,9 @@ export default async function DashboardPage() {
                         {r.number} · {r.customer.name}
                       </span>
                     </span>
-                    <span className={`shrink-0 text-xs font-semibold ${done ? 'text-emerald-700' : 'text-muted'}`}>{done ? 'Fait ✓' : 'À faire'}</span>
+                    <span className={`shrink-0 text-xs font-semibold ${done ? (kind === 'Retour' && (r.return?.lateMs ?? 0) > 0 ? 'text-red-700' : 'text-emerald-700') : lateInfo(r, now) && kind === 'Retour' ? 'text-red-700' : 'text-muted'}`}>
+                      {done ? (kind === 'Retour' && (r.return?.lateMs ?? 0) > 0 ? `Rendu, ${fmtDuration(r.return!.lateMs!)} de retard` : 'Fait ✓') : kind === 'Retour' && lateInfo(r, now) ? `En retard de ${lateInfo(r, now)!.label}` : 'À faire'}
+                    </span>
                   </Link>
                 </li>
               ))}

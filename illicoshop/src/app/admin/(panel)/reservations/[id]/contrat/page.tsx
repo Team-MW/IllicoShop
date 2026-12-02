@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { PrintButton } from '@/components/AdminNav';
 import { LogoMark } from '@/components/LogoMark';
+import { fmtDuration } from '@/lib/lateness';
 import { SignaturePad } from '@/components/SignaturePad';
 import { ActionForm, SubmitButton } from '@/components/forms';
 import { saveContractAction } from '../../../../actions';
@@ -143,11 +144,12 @@ function VehicleSketch() {
 }
 
 /** Colonne de l'état des lieux (départ ou retour) : relevés, équipements, observations et signatures. */
-function Inspection({ title, k, saved, at, km, fuel, notes }: { title: string; k: 'dep' | 'ret'; saved: Saved; at?: number | null; km?: number | null; fuel?: string | null; notes?: string | null }) {
+function Inspection({ title, k, saved, at, km, fuel, notes, late }: { title: string; k: 'dep' | 'ret'; saved: Saved; at?: number | null; km?: number | null; fuel?: string | null; notes?: string | null; late?: string | null }) {
   return (
     <Block title={title}>
       <dl>
         <Row label="Date et heure"><Fill value={at ? fmtShortDateTime(at) : null} name={`${k}_date`} saved={saved} placeholder="jj/mm/aaaa hh:mm" /></Row>
+        {late && <Row label="Ponctualité"><strong className="font-semibold">{late}</strong></Row>}
         <Row label="Kilométrage"><Fill value={km ?? null} narrow name={`${k}_km`} saved={saved} /> km</Row>
         <Row label="Carburant">
           {fuel ? <Fill value={fuel} /> : <span className="flex flex-wrap gap-x-3 gap-y-1">{FUEL_LEVELS.map((l) => <Box key={l} label={l} group={`${k}_carb`} saved={saved} />)}</span>}
@@ -422,7 +424,7 @@ export default async function ContractPage({ params }: { params: Promise<{ id: s
           </section>
           <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 print:mt-2 print:grid-cols-2 print:gap-2">
             <Inspection title="Au départ" k="dep" saved={saved} at={res.departure?.atUtc} km={res.departure?.km} fuel={res.departure?.fuel} />
-            <Inspection title="Au retour" k="ret" saved={saved} at={res.return?.atUtc} km={res.return?.km} fuel={res.return?.fuel} notes={res.return?.notes} />
+            <Inspection title="Au retour" k="ret" saved={saved} at={res.return?.atUtc} km={res.return?.km} fuel={res.return?.fuel} notes={res.return?.notes} late={res.return?.lateMs === undefined ? null : res.return.lateMs > 0 ? `Retard de ${fmtDuration(res.return.lateMs)} (prévu le ${fmtShortDateTime(res.endUtc)})` : 'Rendu à l’heure'} />
           </div>
           <section className="mt-4 rounded border border-ink/25 p-3">
             <h3 className="mb-1 font-sans text-xs font-bold tracking-widest text-ink/60 uppercase">Décompte au retour</h3>

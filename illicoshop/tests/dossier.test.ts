@@ -249,6 +249,10 @@ test('retour : frais ajoutés au reste dû (km, retard, carburant), départ bloq
   const done = await get(a.id);
   assert.deepEqual(done.quote.lines.map((l) => [l.optionId, l.totalCents]), [['retour_km', 7500], ['retour_retard', 10000], ['retour_carburant', 2500], ['retour_autres', 1500]]);
   assert.equal(done.quote.lines[3].label, 'Nettoyage');
+  // Le retard est noté dans le dossier, avec les jours facturés.
+  assert.ok(done.return!.lateMs! >= 2 * 3_600_000 - 5_000);
+  assert.equal(done.return!.lateDaysCharged, 1);
+  assert.match(done.history.at(-1)!.note ?? '', /^Rendu avec 2 h de retard \(1 jour facturé\)/);
   assert.equal(done.quote.totalCents, 10000 + 21500);
   assert.equal(computeTotals(done, (await getStore().read()).payments).dueCents, 21500);
   // La clôture attend le règlement des frais ; une fois le véhicule rentré, le client suivant peut partir.
@@ -260,6 +264,8 @@ test('retour : frais ajoutés au reste dû (km, retard, carburant), départ bloq
   // Retour sans frais : le prix ne bouge pas.
   const free = await svc.recordReturn(b.id, { km: 1300, fuel: '1/2', notes: '', charges: { lateDays: true } }, 'agent@test');
   assert.equal(free.addedCents, 0);
+  assert.deepEqual([(await get(b.id)).return!.lateMs, (await get(b.id)).return!.lateDaysCharged], [0, 0]); // rendu avant l'heure prévue : à l'heure
+  assert.match((await get(b.id)).history.at(-1)!.note ?? '', /^Rendu à l’heure/);
   assert.equal((await get(b.id)).quote.totalCents, 10000);
 });
 
