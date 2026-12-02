@@ -48,7 +48,7 @@ test('6 clients réservent le même créneau au même instant : un seul l’obti
       startUtc,
       endUtc: startUtc + DAY,
       optionIds: [],
-      customer: { name: `Client ${i}`, email: `client${i}@example.org`, phone: '06 00 00 00 00', licenseNumber: '12AB34567' },
+      customer: { name: `Client ${"ABCDEF"[i]}`, email: `client${i}@example.org`, phone: '06 00 00 00 00', licenseNumber: '12AB34567' },
       idempotencyKey: null,
       source: 'web',
       actor: 'client',
