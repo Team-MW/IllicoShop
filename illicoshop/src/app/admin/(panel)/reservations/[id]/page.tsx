@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import { Badge } from '@/components/Badge';
 import { Details, Empty, Field, PageHeader, Panel } from '@/components/admin';
 import { CopyButton } from '@/components/CopyButton';
+import { lateInfo } from '@/lib/lateness';
 import { DocField, NameField, PhoneField, PlaceField } from '@/components/fields';
 import { BIRTH_DATE_MIN, LICENSE_DATE_MIN, birthDateMax, licenseDateMax } from '@/lib/validation';
 import { ActionForm, SubmitButton } from '@/components/forms';
@@ -57,6 +58,7 @@ export default async function ReservationDetailPage({ params, searchParams }: { 
   const dep = currentDeposit(res, db.deposits);
   const view = depositView(dep, now);
   const stillOut = res.status === 'confirmee' ? vehicleStillOut(db, res) : null;
+  const late = lateInfo(res, Date.now());
   const lastMail = [...(res.mails ?? [])].reverse().find((m) => m.kind === 'confirmation') ?? null;
   const blockers = [...departureBlockers(res, db.payments, db.deposits, now), ...(stillOut ? [`Le véhicule n’est pas encore rentré (location ${stillOut.number} en cours).`] : [])];
   const alerts = db.alerts.filter((a) => a.reservationId === res.id && !a.resolvedAt);
@@ -82,6 +84,20 @@ export default async function ReservationDetailPage({ params, searchParams }: { 
         <Badge tone={STATUS_TONE[res.status]}>{STATUS_LABEL[res.status]}</Badge>
       </PageHeader>
 
+      {late && (
+        <div role="alert" className="mb-4 rounded-2xl border-2 border-red-300 bg-red-50 px-5 py-4 text-red-900">
+          <p className="text-lg font-extrabold">Retour en retard de {late.label}</p>
+          <p className="mt-1 text-sm">
+            Retour prévu le {fmtDateTime(res.endUtc)}.{' '}
+            {late.days > 0
+              ? `Si le véhicule est rendu maintenant : ${late.days} jour${late.days > 1 ? 's' : ''} de retard, soit ${euro(late.feeCents)} au tarif du contrat (proposé au décompte du retour).`
+              : 'Encore dans la marge d’une heure : rien n’est facturé pour l’instant.'}
+          </p>
+          <a href={`tel:${res.customer.phone.replace(/[^+\d]/g, '')}`} className="mt-3 inline-flex rounded-lg bg-red-600 px-3 py-1.5 text-sm font-bold text-white hover:bg-red-700">
+            Appeler {res.customer.name} · {res.customer.phone}
+          </a>
+        </div>
+      )}
       {/* Action du moment, en premier : le vendeur ouvre la réservation et lance le départ ou le retour d'un geste. */}
       {(((res.status === 'confirmee' || res.status === 'attente_validation') && !res.departure) || (res.status === 'en_cours' && !res.return)) && (
         <Link

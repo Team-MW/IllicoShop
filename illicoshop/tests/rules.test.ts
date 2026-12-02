@@ -128,3 +128,18 @@ test('saisie : téléphone, numéros de permis et de pièce, nom et dates contr�
   assert.equal(v.licenseDateError('2000-01-01', '1990-03-02', now), null); // pas de comparaison avec la date de naissance
   assert.equal(v.licenseDateError('2012-05-14', '1990-03-02', now), null);
 });
+
+test('retard de restitution : durée lisible, marge d’une heure, jours facturables', async () => {
+  const { fmtDuration, lateInfo } = await import('../src/lib/lateness');
+  assert.equal(fmtDuration(45 * 60_000), '45 min');
+  assert.equal(fmtDuration(200 * 60_000), '3 h 20');
+  assert.equal(fmtDuration((52 * 60 + 5) * 60_000), '2 j 4 h');
+  const start = Date.UTC(2026, 5, 1, 7); // 1er juin, 9 h à Paris
+  const res = { status: 'en_cours' as const, return: null, startUtc: start, endUtc: start + 86_400_000, quote: { days: 1, pricePerDayCents: 7100 } as never };
+  assert.equal(lateInfo(res, res.endUtc - 1), null); // pas encore l'heure
+  assert.deepEqual(lateInfo(res, res.endUtc + 30 * 60_000), { ms: 1_800_000, label: '30 min', days: 0, feeCents: 0, inGrace: true });
+  const two = lateInfo(res, res.endUtc + 3 * 3_600_000)!;
+  assert.deepEqual([two.label, two.days, two.feeCents, two.inGrace], ['3 h', 1, 7100, false]);
+  assert.equal(lateInfo(res, res.endUtc + 26 * 3_600_000)!.days, 2);
+  assert.equal(lateInfo({ ...res, return: { atUtc: 0, km: 0, fuel: '', notes: '', by: '' } }, res.endUtc + 3_600_000 * 5), null); // déjà rendu
+});

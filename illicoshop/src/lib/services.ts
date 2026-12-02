@@ -17,6 +17,7 @@ import { hashPassword, verifyPassword } from './password';
 import { getProvider, ProviderError, type PaymentEvent } from './payments';
 import { billableDays, computeQuote } from './pricing';
 import { confirmationEmail } from './emails';
+import { lateDays } from './lateness';
 import { ID_MAX, ID_MIN, LICENSE_MAX, LICENSE_MIN, PHONE_HINT, birthDateError, formatPhone, isValidIdNumber, isValidLicense, isValidName, isValidPhone, licenseDateError, normalizeDoc } from './validation';
 import { sendMail, type MailResult } from './mail';
 import { DAY, HOUR, addParisDays, fmtDateTime, parisYear } from './time';
@@ -1111,10 +1112,7 @@ export async function recordDeparture(resId: string, input: { km: number; fuel: 
 }
 
 /** Jours de retard à la restitution : tranches de 24 h entamées au-delà de la durée prévue (une marge d'une heure est tolérée). */
-export function lateDays(res: Pick<Reservation, 'startUtc' | 'endUtc' | 'quote'>, now: number): number {
-  if (now <= res.endUtc + HOUR) return 0;
-  return Math.max(0, billableDays(res.startUtc, now) - res.quote.days);
-}
+export { lateDays } from './lateness';
 
 export interface ReturnCharges {
   /** Facturer les jours de retard calculés par le serveur. */
