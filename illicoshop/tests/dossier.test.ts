@@ -9,6 +9,9 @@ process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'illico-dossier-'))
 process.env.APP_MODE = 'demo';
 delete process.env.SUPABASE_URL;
 delete process.env.CLERK_SECRET_KEY; // tests hermétiques : connexion locale, sans service externe
+delete process.env.SMTP_HOST; // jamais d'e-mail réel pendant les tests
+delete process.env.SMTP_USER;
+delete process.env.SMTP_PASSWORD;
 delete process.env.STRIPE_SECRET_KEY;
 
 import { getStore, PostgresStore } from '../src/lib/db';
@@ -258,4 +261,25 @@ test('retour : frais ajoutés au reste dû (km, retard, carburant), départ bloq
   const free = await svc.recordReturn(b.id, { km: 1300, fuel: '1/2', notes: '', charges: { lateDays: true } }, 'agent@test');
   assert.equal(free.addedCents, 0);
   assert.equal((await get(b.id)).quote.totalCents, 10000);
+});
+
+test('validation : e-mail de confirmation tenté et noté (sans SMTP : échec propre), caution « aucune » décidée par l’agence', async () => {
+  const startUtc = Date.now() + 20 * DAY;
+  const r = await svc.createReservation({ vehicleId: 'U06', startUtc, endUtc: startUtc + DAY, optionIds: [], customer: { name: 'Léa Martin', email: 'lea@example.org', phone: '06 00 00 00 02', licenseNumber: 'Y' }, idempotencyKey: null, source: 'agence', actor: 'agent@test' });
+  const { confirmationEmail } = await import('../src/lib/emails');
+  const db = await getStore().read();
+  const mail = confirmationEmail(db, db.reservations.find((x) => x.id === r.id)!);
+  assert.match(mail.subject, new RegExp(`${r.number} confirmée`));
+  assert.ok(mail.html.includes('Bonjour Léa') && mail.html.includes('/suivi?token=') && mail.text.includes('permis de conduire original'));
+  // Échappement : un nom avec des balises ne casse pas l'e-mail.
+  await getStore().tx((d) => void (d.reservations.find((x) => x.id === r.id)!.customer.name = '<b>Zoé</b> Martin'));
+  assert.ok(!confirmationEmail(await getStore().read(), (await getStore().read()).reservations.find((x) => x.id === r.id)!).html.includes('<b>Zoé'));
+  const sent = await svc.sendConfirmationMail(r.id, 'agent@test');
+  assert.deepEqual([sent.ok, /non configuré/.test(sent.error ?? '')], [false, true]);
+  const after = (await getStore().read()).reservations.find((x) => x.id === r.id)!;
+  assert.deepEqual([after.mails?.length, after.mails?.[0].ok, after.mails?.[0].to], [1, false, 'lea@example.org']);
+  // Caution : inconnue au départ, l'agence décide « aucune ».
+  assert.equal(after.depositCents, null);
+  await svc.waiveDeposit(r.id, 'agent@test');
+  assert.equal((await getStore().read()).reservations.find((x) => x.id === r.id)!.depositCents, 0);
 });

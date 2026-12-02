@@ -161,6 +161,8 @@ export interface Reservation {
   /** Note interne de l'agence (jamais montrée au client). */
   internalNote?: string | null;
   documents?: CustomerDocument[];
+  /** E-mails envoyés au client (ou tentés) : date, adresse, résultat. */
+  mails?: { kind: 'confirmation'; at: number; to: string; ok: boolean; error: string | null; by: string }[];
   contract?: {
     signedAt: number | null;
     signedBy: string | null;

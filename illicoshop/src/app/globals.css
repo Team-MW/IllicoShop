@@ -117,6 +117,10 @@
     position: static;
   }
 }
+/* Un champ ou un bouton atteint au clavier ou par programme ne se cache jamais sous la barre d'action fixe du parcours. */
+html:has(.handover) {
+  scroll-padding-bottom: 13rem;
+}
 
 /* Contrat rempli à l'écran : les champs ressemblent aux lignes pointillées du papier. */
 .contract-input {

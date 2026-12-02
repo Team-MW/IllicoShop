@@ -10,6 +10,9 @@ process.env.APP_MODE = 'demo';
 delete process.env.STRIPE_SECRET_KEY;
 delete process.env.SUPABASE_URL;
 delete process.env.CLERK_SECRET_KEY; // tests hermétiques : connexion locale, sans service externe
+delete process.env.SMTP_HOST; // jamais d'e-mail réel pendant les tests
+delete process.env.SMTP_USER;
+delete process.env.SMTP_PASSWORD;
 delete process.env.STRIPE_SECRET_KEY;
 
 import { getStore } from '../src/lib/db';

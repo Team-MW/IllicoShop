@@ -89,6 +89,11 @@ export async function createReservationAdminAction(_p: ActionState, fd: FormData
       internalNote: str(fd, 'internalNote'),
     });
     id = res.id;
+    // Réservation saisie par l'agence : confirmée d'emblée, le client reçoit son e-mail (sauf si la case est décochée).
+    if (!fd.get('sendMailShown') || fd.get('sendMail') === 'oui') {
+      const mail = await svc.sendConfirmationMail(id, u.email).catch(() => ({ ok: false, error: 'erreur d’envoi', to: '' }));
+      if (!mail.ok) warning = `e-mail de confirmation non envoyé (${mail.error})`;
+    }
     // Encaissement saisi en même temps : s'il échoue, la réservation existe quand même et l'agent est prévenu.
     const paid = parseEuros(fd.get('paidAmount'), 'Montant encaissé');
     if (paid) {
@@ -97,14 +102,14 @@ export async function createReservationAdminAction(_p: ActionState, fd: FormData
         if (means === 'tpe') await svc.recordTpePayment(id, { amountCents: paid, tpeRef: str(fd, 'paidRef'), last4: str(fd, 'paidLast4') }, u.email);
         else await svc.recordManualPayment(id, { amountCents: paid, means: means as svc.ManualMeans, note: str(fd, 'paidRef') }, u.email);
       } catch (e) {
-        warning = e instanceof AppError ? e.message : 'encaissement non enregistré';
+        warning = [warning, `encaissement non enregistré : ${e instanceof AppError ? e.message : 'erreur'}`].filter(Boolean).join(' · ');
       }
     }
   } catch (e) {
     return failure(e);
   }
   revalidatePath('/admin', 'layout');
-  redirect(`/admin/reservations/${id}${warning ? `?avertissement=${encodeURIComponent(`Réservation créée, mais l’encaissement n’a pas été enregistré : ${warning}`)}` : ''}`);
+  redirect(`/admin/reservations/${id}${warning ? `?avertissement=${encodeURIComponent(`Réservation créée, mais : ${warning}.`)}` : ''}`);
 }
 
 export async function manualPaymentAction(_p: ActionState, fd: FormData) {
@@ -115,7 +120,30 @@ export async function manualPaymentAction(_p: ActionState, fd: FormData) {
 }
 
 export async function setStatusAction(_p: ActionState, fd: FormData) {
-  return run('agent', async (u) => await svc.setReservationStatus(str(fd, 'id'), str(fd, 'to') as ReservationStatus, u.email, orNull(str(fd, 'note'))));
+  return run('agent', async (u) => {
+    const id = str(fd, 'id');
+    const to = str(fd, 'to') as ReservationStatus;
+    await svc.setReservationStatus(id, to, u.email, orNull(str(fd, 'note')));
+    if (to !== 'confirmee') return;
+    // Validation : le client reçoit son e-mail de confirmation. Un échec d'envoi n'annule pas la validation.
+    const mail = await svc.sendConfirmationMail(id, u.email);
+    return mail.ok ? `Réservation validée. E-mail de confirmation envoyé à ${mail.to}.` : `Réservation validée. L’e-mail n’a pas pu être envoyé : ${mail.error}.`;
+  });
+}
+
+export async function resendConfirmationAction(_p: ActionState, fd: FormData) {
+  return run('agent', async (u) => {
+    const mail = await svc.sendConfirmationMail(str(fd, 'id'), u.email);
+    if (!mail.ok) throw new AppError(`E-mail non envoyé : ${mail.error}.`);
+    return `E-mail de confirmation envoyé à ${mail.to}.`;
+  });
+}
+
+export async function waiveDepositAction(_p: ActionState, fd: FormData) {
+  return run('agent', async (u) => {
+    await svc.waiveDeposit(str(fd, 'id'), u.email);
+    return 'Aucune caution pour cette location.';
+  });
 }
 
 export async function extendReservationAction(_p: ActionState, fd: FormData) {
@@ -279,7 +307,12 @@ export async function handoverAction(_p: ActionState, fd: FormData) {
     const present = fd.getAll('p').filter((v): v is string => typeof v === 'string');
     const km = required(parseIntOrNull(fd.get('km'), 'Kilométrage'), 'Kilométrage');
     const fuel = str(fd, 'fuel');
-    if (mode === 'depart') await svc.updateDossier(id, { licenseChecked: on(fd, 'licenseChecked'), idChecked: on(fd, 'idChecked') }, u.email);
+    if (mode === 'depart') {
+      await svc.updateDossier(id, { licenseChecked: on(fd, 'licenseChecked'), idChecked: on(fd, 'idChecked') }, u.email);
+      const info: Record<string, string> = {};
+      for (const [k, v] of fd.entries()) if (k.startsWith('c.') && typeof v === 'string') info[k.slice(2)] = v;
+      if (Object.keys(info).length) await svc.completeCustomer(id, info, u.email);
+    }
     // L'état des lieux est enregistré d'abord : si le départ est refusé (paiement, caution…), la saisie n'est pas perdue.
     await svc.saveContractFields(id, fields, u.email, { present });
     if (mode === 'depart') await svc.recordDeparture(id, { km, fuel }, u.email);

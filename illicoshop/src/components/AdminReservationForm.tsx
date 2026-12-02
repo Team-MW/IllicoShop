@@ -213,7 +213,12 @@ export function AdminReservationForm({ vehicles, options, debut, fin, vehicleId:
               </>
             )}
           </dl>
-          <div className="mt-5">
+          <label className="mt-5 flex cursor-pointer items-start gap-2.5 text-sm">
+            <input type="hidden" name="sendMailShown" value="1" />
+            <input type="checkbox" name="sendMail" value="oui" defaultChecked className="mt-0.5 size-4 accent-ink" />
+            <span>Envoyer l’e-mail de confirmation au client</span>
+          </label>
+          <div className="mt-4">
             <SubmitButton className="btn btn-primary btn-lg w-full whitespace-normal">Enregistrer la réservation</SubmitButton>
           </div>
           <p className="mt-3 text-xs leading-relaxed text-muted">La réservation est créée directement « confirmée ». La disponibilité du véhicule est revérifiée à l’enregistrement.</p>

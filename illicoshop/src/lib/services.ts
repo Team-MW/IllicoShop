@@ -16,6 +16,8 @@ import { deleteFile, putFile, sniffMime } from './files';
 import { hashPassword, verifyPassword } from './password';
 import { getProvider, ProviderError, type PaymentEvent } from './payments';
 import { billableDays, computeQuote } from './pricing';
+import { confirmationEmail } from './emails';
+import { sendMail, type MailResult } from './mail';
 import { DAY, HOUR, addParisDays, fmtDateTime, parisYear } from './time';
 import {
   AppError,
@@ -897,6 +899,16 @@ export async function updateCustomer(resId: string, input: Customer, actor: stri
   });
 }
 
+/** Complète la fiche client (parcours de départ) sans toucher au nom, à l'e-mail ni au téléphone. */
+export async function completeCustomer(resId: string, patch: Partial<Customer>, actor: string): Promise<void> {
+  const cur = getRes(await getStore().read({ fresh: true }), resId).customer;
+  const next: Customer = { ...cur };
+  for (const k of ['licenseNumber', 'licenseDate', 'licensePlace', 'idNumber', 'address', 'birthDate', 'birthPlace'] as const) {
+    if (typeof patch[k] === 'string') next[k] = patch[k]!.trim();
+  }
+  await updateCustomer(resId, next, actor);
+}
+
 export const DOCUMENT_KINDS: Record<DocumentKind, string> = { identite: 'Pièce d’identité', permis: 'Permis de conduire', justificatif: 'Justificatif de domicile', autre: 'Autre document' };
 export const MAX_DOCUMENT_BYTES = 4 * 1024 * 1024;
 
@@ -1017,6 +1029,38 @@ export async function saveContractFields(resId: string, input: Record<string, st
 function assertKmFuel(km: number, fuel: string) {
   if (!Number.isInteger(km) || km < 0 || km > 2_000_000) throw new AppError('Kilométrage invalide.');
   if (!fuel.trim()) throw new AppError('Indiquez le niveau de carburant.');
+}
+
+/**
+ * E-mail « réservation confirmée » au client. L'envoi se fait hors transaction (il peut prendre quelques secondes),
+ * puis le résultat est noté dans le dossier. Un échec n'annule jamais la validation : l'agence le voit et peut renvoyer.
+ */
+export async function sendConfirmationMail(resId: string, actor: string): Promise<MailResult & { to: string }> {
+  const db = await getStore().read({ fresh: true });
+  const res = getRes(db, resId);
+  if (!['confirmee', 'en_cours', 'terminee', 'cloturee'].includes(res.status)) throw new AppError('La réservation n’est pas confirmée : aucun e-mail de confirmation à envoyer.');
+  const to = res.customer.email;
+  const mail = confirmationEmail(db, res);
+  const result = await sendMail({ to, ...mail, replyTo: db.settings.agency.email });
+  await getStore().tx((d) => {
+    const r = getRes(d, resId);
+    r.mails = [...(r.mails ?? []), { kind: 'confirmation' as const, at: Date.now(), to, ok: result.ok, error: result.error, by: actor }].slice(-20);
+    audit(d, actor, result.ok ? 'mail.confirmation' : 'mail.echec', r.number, result.ok ? to : `${to} · ${result.error}`);
+  });
+  return { ...result, to };
+}
+
+/** L'agence décide qu'aucune caution n'est demandée pour cette location (décision explicite, tracée). */
+export async function waiveDeposit(resId: string, actor: string): Promise<void> {
+  await getStore().tx((db) => {
+    const res = getRes(db, resId);
+    if (!['attente_validation', 'confirmee'].includes(res.status)) throw new AppError('La caution ne peut plus être modifiée pour cette réservation.');
+    const cur = currentDeposit(res, db.deposits);
+    if (depositView(cur, Date.now()) === 'authorized') throw new AppError('Une caution est déjà autorisée : libérez-la depuis la fiche si elle n’est plus nécessaire.');
+    if (cur && (cur.status === 'requested' || cur.status === 'pending')) cur.status = 'canceled';
+    res.depositCents = 0;
+    audit(db, actor, 'caution.aucune', res.number, 'Aucune caution pour cette location (décision de l’agence)');
+  });
 }
 
 /** Le véhicule est-il encore dehors avec un autre client ? (location en cours, pas encore rendue) */

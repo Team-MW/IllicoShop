@@ -6,7 +6,7 @@ import { HandoverWizard } from '@/components/HandoverWizard';
 import { Panel } from '@/components/admin';
 import { requireUser } from '@/lib/auth';
 import { getStore } from '@/lib/db';
-import { departureBlockers } from '@/lib/finance';
+import { computeTotals, currentDeposit, depositView } from '@/lib/finance';
 import { STATUS_LABEL } from '@/lib/format';
 import { vehicleStillOut } from '@/lib/services';
 
@@ -21,12 +21,12 @@ export default async function DeparturePage({ params, searchParams }: { params: 
   if (!res) notFound();
   const sp = await searchParams;
   if (sp.ok && res.departure) return <HandoverDone mode="depart" id={res.id} line={`${res.vehicleId} ${res.vehicleName} · ${res.customer.name} · ${res.number}`} failedPhotos={Math.min(10, Number(sp.photos) || 0)} due={undefined} />;
-  if (res.status !== 'confirmee' || res.departure) {
+  if (!['attente_validation', 'confirmee'].includes(res.status) || res.departure) {
     return (
       <Panel className="mx-auto max-w-lg text-center">
         <h1 className="text-xl font-extrabold">Départ impossible pour l’instant</h1>
         <p className="mt-2 text-sm text-muted">
-          {res.departure ? 'Le départ de cette location est déjà enregistré.' : `La réservation ${res.number} est « ${STATUS_LABEL[res.status]} » : seule une réservation confirmée peut partir.`}
+          {res.departure ? 'Le départ de cette location est déjà enregistré.' : `La réservation ${res.number} est « ${STATUS_LABEL[res.status]} » : elle ne peut pas partir.`}
         </p>
         <Link href={`/admin/reservations/${res.id}`} className="btn btn-dark mt-5">
           Ouvrir la fiche
@@ -34,11 +34,17 @@ export default async function DeparturePage({ params, searchParams }: { params: 
       </Panel>
     );
   }
-  // Paiement et caution se règlent sur la fiche ; les papiers et les signatures se font dans le parcours.
-  const moneyBlockers = departureBlockers(res, db.payments, db.deposits, Date.now()).filter((b) => !/Permis|identité|Contrat/.test(b));
-  // Le véhicule est encore dehors avec le client précédent : pas de départ possible tant que son retour n'est pas enregistré.
+  // Ce qui doit être en règle avant de remettre les clés : tout se règle dans la première étape du parcours.
+  const now = Date.now();
+  const view = depositView(currentDeposit(res, db.deposits), now);
   const out = vehicleStillOut(db, res);
-  if (out) moneyBlockers.unshift(`Le véhicule n’est pas encore rentré : la location ${out.number} (${out.customer.name}) est toujours en cours. Enregistrez d’abord son retour.`);
+  const ready = {
+    validated: res.status === 'confirmee',
+    dueCents: computeTotals(res, db.payments).dueCents,
+    depositCents: res.depositCents,
+    deposit: (res.depositCents === 0 ? 'none' : view === 'authorized' ? 'ok' : view === 'expired' ? 'expired' : view === 'requested' || view === 'pending' ? 'requested' : 'missing') as 'ok' | 'none' | 'requested' | 'expired' | 'missing',
+    stillOut: out ? { id: out.id, number: out.number, customer: out.customer.name } : null,
+  };
   return (
     <HandoverWizard
       mode="depart"
@@ -47,7 +53,8 @@ export default async function DeparturePage({ params, searchParams }: { params: 
       vehicle={`${res.vehicleId} ${res.vehicleName}`}
       customer={res.customer.name}
       phone={res.customer.phone}
-      moneyBlockers={moneyBlockers}
+      ready={ready}
+      customerInfo={{ licenseNumber: res.customer.licenseNumber ?? '', licenseDate: res.customer.licenseDate ?? '', licensePlace: res.customer.licensePlace ?? '', idNumber: res.customer.idNumber ?? '', address: res.customer.address ?? '', birthDate: res.customer.birthDate ?? '', birthPlace: res.customer.birthPlace ?? '' }}
       licenseChecked={res.dossier.licenseChecked}
       idChecked={res.dossier.idChecked}
       contractSigned={!!res.contract?.signedAt}

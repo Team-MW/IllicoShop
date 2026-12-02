@@ -42,7 +42,7 @@ export default async function ReturnPage({ params, searchParams }: { params: Pro
       vehicle={`${res.vehicleId} ${res.vehicleName}`}
       customer={res.customer.name}
       phone={res.customer.phone}
-      moneyBlockers={[]}
+      ready={{ validated: true, dueCents: 0, depositCents: null, deposit: 'none', stillOut: null }}
       licenseChecked
       idChecked
       contractSigned

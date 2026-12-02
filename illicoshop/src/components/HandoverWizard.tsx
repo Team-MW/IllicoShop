@@ -1,8 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import { startTransition, useActionState, useEffect, useRef, useState } from 'react';
-import { handoverAction } from '@/app/admin/actions';
+import { useRouter } from 'next/navigation';
+import { startTransition, useActionState, useEffect, useRef, useState, useTransition } from 'react';
+import { handoverAction, manualPaymentAction, setStatusAction, tpeDepositAction, tpePaymentAction, waiveDepositAction } from '@/app/admin/actions';
+import type { ActionState } from '@/lib/action';
 import { IDLE } from '@/lib/action';
 import { CLEANLINESS, EQUIPMENT, FUEL_LEVELS, boxKey } from '@/lib/contract';
 import { SignaturePad } from './SignaturePad';
@@ -14,6 +16,27 @@ const cents = (raw: string) => {
   return /^\d{1,6}(\.\d{1,2})?$/.test(s) ? Math.round(parseFloat(s) * 100) : 0;
 };
 
+export interface Ready {
+  validated: boolean;
+  dueCents: number;
+  /** Montant de caution prévu (null = à fixer). */
+  depositCents: number | null;
+  /** ok = empreinte autorisée · none = aucune caution · requested = demandée en ligne, pas encore déposée · expired · missing = à prendre. */
+  deposit: 'ok' | 'none' | 'requested' | 'expired' | 'missing';
+  /** Le véhicule est encore dehors avec le client précédent. */
+  stillOut: { id: string; number: string; customer: string } | null;
+}
+
+export interface CustomerInfo {
+  licenseNumber: string;
+  licenseDate: string;
+  licensePlace: string;
+  idNumber: string;
+  address: string;
+  birthDate: string;
+  birthPlace: string;
+}
+
 export interface HandoverProps {
   mode: 'depart' | 'retour';
   id: string;
@@ -21,8 +44,10 @@ export interface HandoverProps {
   vehicle: string;
   customer: string;
   phone: string;
-  /** Départ : ce qui bloque encore côté paiement et caution (vide = tout est en règle). */
-  moneyBlockers: string[];
+  /** Départ : ce qui doit être en règle avant de remettre les clés (réglable directement dans le parcours). */
+  ready: Ready;
+  /** Départ : informations du client déjà connues, à compléter pour le contrat. */
+  customerInfo?: CustomerInfo;
   licenseChecked: boolean;
   idChecked: boolean;
   /** Le contrat est déjà signé (sur papier ou à l'écran) : inutile de le refaire signer. */
@@ -114,6 +139,25 @@ function ZoneSketch({ zone }: { zone: ZoneId }) {
   );
 }
 
+/** Un point de contrôle de la première étape : vert quand c'est en règle, orange avec l'action à faire sinon. */
+function Check({ done, title, children }: { done: boolean; title: string; children?: React.ReactNode }) {
+  return (
+    <div className={`rounded-2xl border-2 px-4 py-3 ${done ? 'border-ink/15 bg-lime/20' : 'border-amber-400 bg-amber-50'}`}>
+      <p className="flex items-center gap-3 text-base font-bold">
+        {done ? (
+          <Tick on />
+        ) : (
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-amber-500 text-sm font-bold text-white" aria-hidden="true">
+            !
+          </span>
+        )}
+        {title}
+      </p>
+      {children}
+    </div>
+  );
+}
+
 function Tick({ on }: { on: boolean }) {
   return (
     <span className={`flex size-7 shrink-0 items-center justify-center rounded-full border-2 text-sm font-bold ${on ? 'border-ink bg-ink text-lime' : 'border-line text-transparent'}`} aria-hidden="true">
@@ -144,6 +188,46 @@ export function HandoverWizard(p: HandoverProps) {
   const dep = p.mode === 'depart';
   const k = dep ? 'dep' : 'ret';
   const [state, formAction, pending] = useActionState(handoverAction, IDLE);
+  const router = useRouter();
+  const r = p.ready;
+  const readyOk = r.validated && r.dueCents === 0 && (r.deposit === 'ok' || r.deposit === 'none') && !r.stillOut;
+  // Étapes préalables affichées seulement si elles étaient à faire à l'ouverture : le chemin reste le même jusqu'au bout,
+  // une étape réglée en cours de route reste visible (cochée) quand on revient en arrière.
+  const [pre] = useState(() => ({
+    validation: dep && !r.validated,
+    encaissement: dep && r.dueCents > 0,
+    caution: dep && !(r.deposit === 'ok' || r.deposit === 'none'),
+    vehicule: dep && !!r.stillOut,
+  }));
+  const ci = p.customerInfo;
+  const [info, setInfo] = useState<CustomerInfo>(() => ({ licenseNumber: ci?.licenseNumber ?? '', licenseDate: ci?.licenseDate ?? '', licensePlace: ci?.licensePlace ?? '', idNumber: ci?.idNumber ?? '', address: ci?.address ?? '', birthDate: ci?.birthDate ?? '', birthPlace: ci?.birthPlace ?? '' }));
+  const setI = (k: keyof CustomerInfo, v: string) => setInfo((cur) => ({ ...cur, [k]: v }));
+  const infoOk = !!info.licenseNumber.trim() && /^\d{4}-\d{2}-\d{2}$/.test(info.licenseDate) && !!info.idNumber.trim() && info.address.trim().length >= 8 && /^\d{4}-\d{2}-\d{2}$/.test(info.birthDate);
+  // Actions rapides de la première étape (valider, encaisser, caution) : envoyées à part, sans quitter le parcours.
+  const [quickAction, setQuickBusy] = useState<string | null>(null);
+  // Après une action, l'écran se met à jour avec les données du serveur : les boutons restent bloqués le temps de cette mise à jour.
+  const [refreshing, startRefresh] = useTransition();
+  const quickBusy = quickAction ?? (refreshing ? 'maj' : null);
+  const [quickMsg, setQuickMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const quick = (key: string, action: (prev: ActionState, fd: FormData) => Promise<ActionState>, data: Record<string, string>) => {
+    const fd = new FormData();
+    fd.set('id', p.id);
+    for (const [k2, v] of Object.entries(data)) fd.set(k2, v);
+    setQuickBusy(key);
+    setQuickMsg(null);
+    startTransition(async () => {
+      const res = await action(IDLE, fd);
+      setQuickMsg({ ok: res.ok, text: res.message });
+      setQuickBusy(null);
+      if (res.ok) startRefresh(() => router.refresh());
+    });
+  };
+  const [payMeans, setPayMeans] = useState<'tpe' | 'especes' | 'cheque' | 'virement'>('tpe');
+  const [payRef, setPayRef] = useState('');
+  const [payLast4, setPayLast4] = useState('');
+  const [depAmount, setDepAmount] = useState(r.depositCents ? String(r.depositCents / 100).replace('.', ',') : '');
+  const [depRef, setDepRef] = useState('');
+  const [depLast4, setDepLast4] = useState('');
   const form = useRef<HTMLFormElement>(null);
   const top = useRef<HTMLDivElement>(null);
 
@@ -204,8 +288,12 @@ export function HandoverWizard(p: HandoverProps) {
   type Step = { id: string; title: string; help: string; ok: boolean; why?: string };
   const steps: Step[] = dep
     ? [
-        { id: 'paiement', title: 'Paiement et caution', help: 'Tout doit être réglé avant de remettre les clés.', ok: p.moneyBlockers.length === 0, why: 'Régularisez ce point sur la fiche, puis revenez ici.' },
+        ...(pre.validation ? [{ id: 'validation', title: 'Valider la réservation', help: 'Le client reçoit son e-mail de confirmation à la validation.', ok: r.validated, why: 'Touchez « Valider la réservation ».' }] : []),
+        ...(pre.encaissement ? [{ id: 'encaissement', title: 'Encaisser la location', help: 'La location doit être réglée avant de remettre les clés.', ok: r.dueCents === 0, why: 'Enregistrez le paiement ci-dessus.' }] : []),
+        ...(pre.caution ? [{ id: 'caution', title: 'Caution', help: 'Prenez l’empreinte au terminal, ou indiquez qu’il n’y a pas de caution.', ok: r.deposit === 'ok' || r.deposit === 'none', why: 'Enregistrez la caution ou choisissez « Pas de caution ».' }] : []),
+        ...(pre.vehicule ? [{ id: 'vehicule', title: 'Véhicule disponible ?', help: 'Le véhicule doit être rentré de la location précédente.', ok: !r.stillOut, why: 'Faites d’abord le retour de la location précédente.' }] : []),
         { id: 'client', title: 'Papiers du client', help: 'Contrôlez les originaux, pas des photos.', ok: license && idDoc, why: 'Les deux pièces doivent être vérifiées.' },
+        { id: 'infos', title: 'Informations du client', help: 'Recopiez-les depuis le permis et la pièce d’identité : elles figurent sur le contrat.', ok: infoOk, why: 'Complétez les champs marqués d’un astérisque.' },
         { id: 'km', title: 'Kilométrage', help: 'Relevez le compteur du véhicule.', ok: kmOk, why: 'Saisissez le kilométrage affiché au compteur.' },
         { id: 'carburant', title: 'Carburant', help: 'Niveau de la jauge au départ.', ok: !!fuel, why: 'Choisissez le niveau de carburant.' },
         { id: 'etat', title: 'Propreté et équipements', help: 'Cochez ce qui est présent et en ordre.', ok: true },
@@ -228,6 +316,7 @@ export function HandoverWizard(p: HandoverProps) {
 
   useEffect(() => {
     top.current?.scrollIntoView({ block: 'start' });
+    setQuickMsg(null); // chaque écran repart sans le message de l'écran précédent
   }, [step]);
 
   // Brouillon gardé sur ce téléphone : si le vendeur quitte l'écran (appel, fiche à consulter), il reprend où il en était.
@@ -250,6 +339,7 @@ export function HandoverWizard(p: HandoverProps) {
         if (typeof dft.idDoc === 'boolean') setIdDoc(dft.idDoc || p.idChecked);
         if (typeof dft.fuelFee === 'string') setFuelFee(dft.fuelFee);
         if (typeof dft.otherFee === 'string') setOtherFee(dft.otherFee);
+        if (dft.info && typeof dft.info === 'object') setInfo((cur) => ({ ...cur, ...dft.info }));
         if (Number.isInteger(dft.step) && dft.step >= 0 && dft.step < steps.length) setStep(dft.step);
         if (typeof dft.sigClient === 'string' || typeof dft.sigAgency === 'string') setSigKey((n) => n + 1);
         if (typeof dft.sigClient === 'string') setSigClient(dft.sigClient);
@@ -263,11 +353,11 @@ export function HandoverWizard(p: HandoverProps) {
   useEffect(() => {
     if (!restored.current) return;
     try {
-      sessionStorage.setItem(draftKey, JSON.stringify({ rev: p.rev, step, km, fuel, clean, equip, zones, license, idDoc, fuelFee, otherFee, sigClient, sigAgency }));
+      sessionStorage.setItem(draftKey, JSON.stringify({ rev: p.rev, step, km, fuel, clean, equip, zones, license, idDoc, fuelFee, otherFee, sigClient, sigAgency, info }));
     } catch {
       /* quota ou stockage indisponible */
     }
-  }, [draftKey, step, km, fuel, clean, equip, zones, license, idDoc, fuelFee, otherFee, sigClient, sigAgency]);
+  }, [draftKey, step, km, fuel, clean, equip, zones, license, idDoc, fuelFee, otherFee, sigClient, sigAgency, info]);
   // Libère les aperçus de photos en quittant la page.
   useEffect(() => () => photos.forEach((ph) => URL.revokeObjectURL(ph.url)), []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -321,9 +411,10 @@ export function HandoverWizard(p: HandoverProps) {
   );
 
   return (
-    <form ref={form} action={formAction} onSubmit={submit} className="handover mx-auto max-w-lg pb-28" noValidate>
+    <form ref={form} action={formAction} onSubmit={submit} className="handover mx-auto max-w-lg pb-52" noValidate>
       <input type="hidden" name="id" value={p.id} />
       <input type="hidden" name="mode" value={p.mode} />
+      {dep && (Object.keys(info) as (keyof CustomerInfo)[]).map((k2) => <input key={k2} type="hidden" name={`c.${k2}`} value={info[k2]} />)}
       <input type="hidden" name="km" value={km} />
       <input type="hidden" name="fuel" value={fuel} />
       <input type="hidden" name={`f.${k}_km`} value={km} />
@@ -385,25 +476,148 @@ export function HandoverWizard(p: HandoverProps) {
       </div>
 
       <div className="mt-5">
-        {dep && (
-          <div {...show('paiement')} className={panel}>
-            {p.moneyBlockers.length === 0 ? (
-              <p className="flex items-center gap-3 rounded-2xl border-2 border-ink bg-lime/25 px-4 py-4 text-base font-bold">
-                <Tick on /> Location réglée, caution en règle, véhicule à l’agence.
+        {pre.validation && (
+          <div {...show('validation')} className={panel}>
+            {/* 1. Validation */}
+            <Check done={r.validated} title={r.validated ? 'Réservation validée' : 'Réservation à valider'}>
+              {!r.validated && (
+                <>
+                  <button type="button" disabled={!!quickBusy} onClick={() => quick('valider', setStatusAction, { to: 'confirmee' })} className="btn btn-primary btn-lg mt-2 w-full">
+                    {quickBusy === 'valider' ? 'Validation…' : 'Valider la réservation'}
+                  </button>
+                </>
+              )}
+            </Check>
+
+            {refreshing && <p className="text-center text-sm font-semibold text-muted">Mise à jour…</p>}
+            {quickMsg && (
+              <p role={quickMsg.ok ? 'status' : 'alert'} className={`rounded-2xl px-4 py-3 text-sm font-semibold ${quickMsg.ok ? 'bg-emerald-50 text-emerald-900' : 'bg-red-50 text-red-900'}`}>
+                {quickMsg.text}
               </p>
-            ) : (
-              <>
-                <ul className="space-y-2">
-                  {p.moneyBlockers.map((b) => (
-                    <li key={b} className="rounded-2xl border-2 border-red-300 bg-red-50 px-4 py-3 text-base font-semibold text-red-900">
-                      {b}
-                    </li>
-                  ))}
-                </ul>
-                <Link href={`/admin/reservations/${p.id}`} className="btn btn-dark btn-lg w-full">
-                  Régulariser sur la fiche
-                </Link>
-              </>
+            )}
+          </div>
+        )}
+
+        {pre.encaissement && (
+          <div {...show('encaissement')} className={panel}>
+            {/* 2. Paiement */}
+            <Check done={r.dueCents === 0} title={r.dueCents === 0 ? 'Location réglée' : `Reste à encaisser : ${euro(r.dueCents)}`}>
+              {r.dueCents > 0 && (
+                <div className="mt-2 space-y-2">
+                  <div className="grid grid-cols-2 gap-2">
+                    {(
+                      [
+                        ['tpe', 'Carte (TPE)'],
+                        ['especes', 'Espèces'],
+                        ['cheque', 'Chèque'],
+                        ['virement', 'Virement'],
+                      ] as const
+                    ).map(([v, label]) => (
+                      <button key={v} type="button" onClick={() => setPayMeans(v)} aria-pressed={payMeans === v} className={`min-h-12 rounded-xl border-2 px-3 text-sm font-bold ${payMeans === v ? 'border-ink bg-lime/25' : 'border-line bg-white'}`}>
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  <input value={payRef} onChange={(e) => setPayRef(e.target.value.slice(0, 40))} placeholder={payMeans === 'tpe' ? 'N° du ticket TPE' : 'Remarque (facultatif)'} aria-label={payMeans === 'tpe' ? 'Numéro du ticket TPE' : 'Remarque'} autoComplete="off" className="input h-12 text-base" />
+                  {payMeans === 'tpe' && <input value={payLast4} onChange={(e) => setPayLast4(e.target.value.replace(/\D/g, '').slice(0, 4))} inputMode="numeric" placeholder="4 derniers chiffres de la carte (facultatif)" aria-label="4 derniers chiffres de la carte" autoComplete="off" className="input h-12 text-base" />}
+                  <button
+                    type="button"
+                    disabled={!!quickBusy || (payMeans === 'tpe' && payRef.trim().length < 3)}
+                    onClick={() => {
+                      const amount = (r.dueCents / 100).toFixed(2).replace('.', ',');
+                      if (payMeans === 'tpe') quick('payer', tpePaymentAction, { amount, tpeRef: payRef.trim(), last4: payLast4 });
+                      else quick('payer', manualPaymentAction, { amount, means: payMeans, note: payRef.trim() });
+                    }}
+                    className="btn btn-dark btn-lg w-full"
+                  >
+                    {quickBusy === 'payer' ? 'Enregistrement…' : `Encaisser ${euro(r.dueCents)}`}
+                  </button>
+                </div>
+              )}
+            </Check>
+
+            {refreshing && <p className="text-center text-sm font-semibold text-muted">Mise à jour…</p>}
+            {quickMsg && (
+              <p role={quickMsg.ok ? 'status' : 'alert'} className={`rounded-2xl px-4 py-3 text-sm font-semibold ${quickMsg.ok ? 'bg-emerald-50 text-emerald-900' : 'bg-red-50 text-red-900'}`}>
+                {quickMsg.text}
+              </p>
+            )}
+          </div>
+        )}
+
+        {pre.caution && (
+          <div {...show('caution')} className={panel}>
+            {/* 3. Caution */}
+            <Check
+              done={r.deposit === 'ok' || r.deposit === 'none'}
+              title={
+                r.deposit === 'ok'
+                  ? `Caution en règle${r.depositCents ? ` (${euro(r.depositCents)})` : ''}`
+                  : r.deposit === 'none'
+                    ? 'Pas de caution pour cette location'
+                    : r.deposit === 'requested'
+                      ? 'Caution demandée en ligne, pas encore déposée'
+                      : r.deposit === 'expired'
+                        ? 'Empreinte de caution expirée'
+                        : 'Caution à prendre'
+              }
+            >
+              {(r.deposit === 'missing' || r.deposit === 'requested' || r.deposit === 'expired') && (
+                <div className="mt-2 space-y-2">
+                  {r.deposit === 'requested' && <p className="text-sm text-muted">Le client peut la déposer depuis son lien de suivi. Vous pouvez aussi la prendre au terminal maintenant :</p>}
+                  <div className="flex items-center gap-2 rounded-xl border-2 border-line bg-white px-3 focus-within:border-ink">
+                    <input value={depAmount} onChange={(e) => setDepAmount(e.target.value.replace(/[^\d,.]/g, '').slice(0, 8))} inputMode="decimal" placeholder="Montant de la caution" aria-label="Montant de la caution en euros" autoComplete="off" className="h-12 w-full min-w-0 bg-transparent text-base font-bold focus:outline-none" />
+                    <span className="font-bold text-muted">€</span>
+                  </div>
+                  <input value={depRef} onChange={(e) => setDepRef(e.target.value.slice(0, 40))} placeholder="N° du ticket TPE (pré-autorisation)" aria-label="Numéro du ticket TPE de la caution" autoComplete="off" className="input h-12 text-base" />
+                  <input value={depLast4} onChange={(e) => setDepLast4(e.target.value.replace(/\D/g, '').slice(0, 4))} inputMode="numeric" placeholder="4 derniers chiffres de la carte (facultatif)" aria-label="4 derniers chiffres de la carte de caution" autoComplete="off" className="input h-12 text-base" />
+                  <button type="button" disabled={!!quickBusy || !depAmount || depRef.trim().length < 3} onClick={() => quick('caution', tpeDepositAction, { amount: depAmount, tpeRef: depRef.trim(), last4: depLast4 })} className="btn btn-dark btn-lg w-full">
+                    {quickBusy === 'caution' ? 'Enregistrement…' : 'Enregistrer la caution prise au TPE'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!!quickBusy}
+                    onClick={() => {
+                      if (window.confirm('Confirmer : aucune caution pour cette location ?')) quick('sans', waiveDepositAction, {});
+                    }}
+                    className="btn btn-outline w-full"
+                  >
+                    {quickBusy === 'sans' ? 'Enregistrement…' : 'Pas de caution pour cette location'}
+                  </button>
+                </div>
+              )}
+            </Check>
+
+            {refreshing && <p className="text-center text-sm font-semibold text-muted">Mise à jour…</p>}
+            {quickMsg && (
+              <p role={quickMsg.ok ? 'status' : 'alert'} className={`rounded-2xl px-4 py-3 text-sm font-semibold ${quickMsg.ok ? 'bg-emerald-50 text-emerald-900' : 'bg-red-50 text-red-900'}`}>
+                {quickMsg.text}
+              </p>
+            )}
+          </div>
+        )}
+
+        {pre.vehicule && (
+          <div {...show('vehicule')} className={panel}>
+            {/* 4. Véhicule */}
+            <Check done={!r.stillOut} title={r.stillOut ? 'Le véhicule n’est pas encore rentré' : 'Véhicule à l’agence'}>
+              {r.stillOut && (
+                <>
+                  <p className="text-sm text-muted">
+                    La location {r.stillOut.number} ({r.stillOut.customer}) est toujours en cours. Enregistrez d’abord son retour.
+                  </p>
+                  <Link href={`/admin/reservations/${r.stillOut.id}/retour`} className="btn btn-dark btn-lg mt-2 w-full">
+                    Faire le retour de {r.stillOut.number}
+                  </Link>
+                </>
+              )}
+            </Check>
+
+            {refreshing && <p className="text-center text-sm font-semibold text-muted">Mise à jour…</p>}
+            {quickMsg && (
+              <p role={quickMsg.ok ? 'status' : 'alert'} className={`rounded-2xl px-4 py-3 text-sm font-semibold ${quickMsg.ok ? 'bg-emerald-50 text-emerald-900' : 'bg-red-50 text-red-900'}`}>
+                {quickMsg.text}
+              </p>
             )}
           </div>
         )}
@@ -416,6 +630,39 @@ export function HandoverWizard(p: HandoverProps) {
             </p>
             <Toggle name="licenseChecked" value="on" label="Permis de conduire vérifié" hint="Original, en cours de validité, bonne catégorie" checked={license} onChange={setLicense} />
             <Toggle name="idChecked" value="on" label="Pièce d’identité vérifiée" hint="Carte d’identité ou passeport, au nom du client" checked={idDoc} onChange={setIdDoc} />
+          </div>
+        )}
+
+        {dep && (
+          <div {...show('infos')} className={panel}>
+            {(
+              [
+                ['licenseNumber', 'N° de permis *', 'text', '12AB34567'],
+                ['licenseDate', 'Permis délivré le *', 'date', ''],
+                ['licensePlace', 'Permis délivré à', 'text', 'Préfecture ou pays'],
+                ['idNumber', 'N° de pièce d’identité *', 'text', 'Carte d’identité ou passeport'],
+                ['birthDate', 'Date de naissance *', 'date', ''],
+                ['birthPlace', 'Lieu de naissance', 'text', 'Ville'],
+                ['address', 'Adresse complète *', 'text', 'N°, rue, code postal, ville'],
+              ] as const
+            ).map(([k2, label, type, ph]) => (
+              <div key={k2}>
+                <label htmlFor={`hw-${k2}`} className="block text-sm font-bold tracking-wide text-muted uppercase">
+                  {label}
+                </label>
+                <input
+                  id={`hw-${k2}`}
+                  type={type}
+                  value={info[k2]}
+                  onChange={(e) => setI(k2, e.target.value.slice(0, k2 === 'address' ? 300 : 120))}
+                  placeholder={ph}
+                  autoComplete="off"
+                  autoCapitalize={k2 === 'licenseNumber' || k2 === 'idNumber' ? 'characters' : undefined}
+                  className="input mt-1 h-14 text-base"
+                />
+              </div>
+            ))}
+            <p className="text-xs text-muted">* obligatoire. Ces informations sont reprises sur le contrat de location.</p>
           </div>
         )}
 
@@ -617,7 +864,8 @@ export function HandoverWizard(p: HandoverProps) {
 
         <div {...show('recap')} className={panel}>
           <dl className="divide-y divide-line rounded-2xl bg-white px-4 ring-1 ring-line">
-            {dep && recapRow('Paiement et caution', p.moneyBlockers.length ? 'À régulariser' : 'En règle', 'paiement')}
+            {dep && (pre.validation || pre.encaissement || pre.caution || pre.vehicule) && recapRow('Validation, paiement, caution', readyOk ? 'En règle' : 'À régler', pre.validation ? 'validation' : pre.encaissement ? 'encaissement' : pre.caution ? 'caution' : 'vehicule')}
+            {dep && recapRow('Client', `Permis ${info.licenseNumber || '—'} · pièce ${info.idNumber || '—'}`, 'infos')}
             {dep && recapRow('Papiers du client', license && idDoc ? 'Vérifiés' : 'À vérifier', 'client')}
             {recapRow('Kilométrage', kmNum === null ? '—' : `${kmNum.toLocaleString('fr-FR')} km`, 'km')}
             {recapRow('Carburant', fuel || '—', 'carburant')}

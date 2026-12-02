@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Badge } from '@/components/Badge';
 import { Details, Empty, Field, PageHeader, Panel } from '@/components/admin';
+import { CopyButton } from '@/components/CopyButton';
 import { ActionForm, SubmitButton } from '@/components/forms';
 import * as A from '../../../actions';
 import { requireUser, roleAtLeast } from '@/lib/auth';
@@ -43,6 +44,7 @@ export default async function ReservationDetailPage({ params, searchParams }: { 
   const dep = currentDeposit(res, db.deposits);
   const view = depositView(dep, now);
   const stillOut = res.status === 'confirmee' ? vehicleStillOut(db, res) : null;
+  const lastMail = [...(res.mails ?? [])].reverse().find((m) => m.kind === 'confirmation') ?? null;
   const blockers = [...departureBlockers(res, db.payments, db.deposits, now), ...(stillOut ? [`Le véhicule n’est pas encore rentré (location ${stillOut.number} en cours).`] : [])];
   const alerts = db.alerts.filter((a) => a.reservationId === res.id && !a.resolvedAt);
   const open = ['attente_validation', 'confirmee'].includes(res.status);
@@ -63,19 +65,20 @@ export default async function ReservationDetailPage({ params, searchParams }: { 
           </>
         }
       >
+        <CopyButton text={res.number} label="Copier le numéro" />
         <Badge tone={STATUS_TONE[res.status]}>{STATUS_LABEL[res.status]}</Badge>
       </PageHeader>
 
       {/* Action du moment, en premier : le vendeur ouvre la réservation et lance le départ ou le retour d'un geste. */}
-      {((res.status === 'confirmee' && !res.departure) || (res.status === 'en_cours' && !res.return)) && (
+      {(((res.status === 'confirmee' || res.status === 'attente_validation') && !res.departure) || (res.status === 'en_cours' && !res.return)) && (
         <Link
-          href={`/admin/reservations/${res.id}/${res.status === 'confirmee' ? 'depart' : 'retour'}`}
+          href={`/admin/reservations/${res.id}/${res.status === 'en_cours' ? 'retour' : 'depart'}`}
           className="mb-4 flex items-center justify-between gap-4 rounded-2xl bg-ink px-5 py-4 text-white transition hover:bg-ink-soft sm:px-6"
         >
           <span className="min-w-0">
-            <span className="block font-display text-xl font-extrabold sm:text-2xl">{res.status === 'confirmee' ? 'Démarrer le départ' : 'Démarrer le retour'}</span>
+            <span className="block font-display text-xl font-extrabold sm:text-2xl">{res.status === 'en_cours' ? 'Démarrer le retour' : 'Démarrer le départ'}</span>
             <span className="block text-sm text-white/70">
-              {res.status === 'confirmee' ? 'Papiers, kilométrage, tour du véhicule face par face, signatures.' : 'Kilométrage, carburant, tour du véhicule, décompte, signatures.'}
+              {res.status === 'en_cours' ? 'Kilométrage, carburant, tour du véhicule, décompte, signatures.' : `${res.status === 'attente_validation' ? 'Validation, p' : 'P'}aiement, caution, papiers, kilométrage, tour du véhicule, signatures : tout se fait étape par étape.`}
             </span>
           </span>
           <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-lime text-2xl font-bold text-ink" aria-hidden="true">
@@ -165,6 +168,21 @@ export default async function ReservationDetailPage({ params, searchParams }: { 
                 ))}
               </div>
             </div>
+          )}
+          {lastMail && (
+            <div className="mt-5 border-t border-line pt-4">
+              <span className="label">E-mail de confirmation</span>
+              <p className={`text-sm ${lastMail.ok ? '' : 'font-semibold text-red-700'}`}>
+                {lastMail.ok ? `Envoyé le ${fmtShortDateTime(lastMail.at)} à ${lastMail.to}.` : `Échec le ${fmtShortDateTime(lastMail.at)} : ${lastMail.error}.`}
+              </p>
+            </div>
+          )}
+          {['confirmee', 'en_cours', 'terminee'].includes(res.status) && (
+            <ActionForm action={A.resendConfirmationAction} className={`space-y-2 ${lastMail ? 'mt-2' : 'mt-5 border-t border-line pt-4'}`}>
+              {!lastMail && <span className="label">E-mail de confirmation</span>}
+              <Id id={res.id} />
+              <SubmitButton className="btn btn-outline btn-sm">{lastMail ? 'Renvoyer l’e-mail' : `Envoyer l’e-mail de confirmation à ${res.customer.email}`}</SubmitButton>
+            </ActionForm>
           )}
         </Panel>
 
@@ -459,7 +477,13 @@ export default async function ReservationDetailPage({ params, searchParams }: { 
               )}
               </>
             ) : (
-              <Empty>{res.status === 'attente_validation' ? 'Validez d’abord la réservation.' : res.status === 'attente_paiement' ? 'En attente du paiement du client.' : 'Sans objet.'}</Empty>
+              res.status === 'attente_validation' ? (
+                <Link href={`/admin/reservations/${res.id}/depart`} className="btn btn-primary btn-lg w-full sm:w-auto">
+                  Démarrer le départ (validation comprise)
+                </Link>
+              ) : (
+                <Empty>{res.status === 'attente_paiement' ? 'En attente du paiement du client.' : 'Sans objet.'}</Empty>
+              )
             )}
           </div>
 
