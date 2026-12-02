@@ -42,7 +42,6 @@ export default async function DashboardPage() {
   const late = db.reservations.filter((r) => r.status === 'en_cours' && r.endUtc < now);
   const alerts = db.alerts.filter((a) => !a.resolvedAt);
   const expiredDeposits = db.deposits.filter((d) => d.status === 'authorized' && d.expiresAt !== null && d.expiresAt <= now);
-  const toReconcile = db.payments.filter((p) => !p.reconciled && p.status === 'succeeded').length + db.deposits.filter((d) => !d.reconciled).length;
   const provider = paymentProviderName();
 
   return (
@@ -59,7 +58,7 @@ export default async function DashboardPage() {
         <Stat label="Paiement en ligne" value={<span className="text-lg sm:text-xl">{provider === 'stripe' ? 'Stripe' : 'Simulation'}</span>} href="/admin/finance" />
       </div>
 
-      {(alerts.length > 0 || expiredDeposits.length > 0 || toReconcile > 0 || late.length > 0) && (
+      {(alerts.length > 0 || expiredDeposits.length > 0 || late.length > 0) && (
         <Panel title="Points d’attention" className="mt-6 border-amber-300 bg-amber-50">
           <ul className="space-y-2 text-sm">
             {alerts.map((a) => (
@@ -83,13 +82,6 @@ export default async function DashboardPage() {
                 </Link>
               </li>
             ))}
-            {toReconcile > 0 && (
-              <li>
-                <Link href="/admin/finance" className="font-medium underline">
-                  {toReconcile} écriture(s) TPE à rapprocher.
-                </Link>
-              </li>
-            )}
           </ul>
         </Panel>
       )}

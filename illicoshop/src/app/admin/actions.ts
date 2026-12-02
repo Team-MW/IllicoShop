@@ -156,7 +156,7 @@ export async function extendReservationAction(_p: ActionState, fd: FormData) {
 export async function tpePaymentAction(_p: ActionState, fd: FormData) {
   return run('agent', async (u) => {
     await svc.recordTpePayment(str(fd, 'id'), { amountCents: required(parseEuros(fd.get('amount')), 'Montant'), tpeRef: str(fd, 'tpeRef'), last4: str(fd, 'last4') }, u.email);
-    return 'Paiement TPE enregistré (à rapprocher).';
+    return 'Paiement par carte enregistré.';
   });
 }
 
@@ -327,7 +327,8 @@ export async function handoverAction(_p: ActionState, fd: FormData) {
     const photos = fd.getAll('photos').filter((f): f is File => f instanceof File && f.size > 0).slice(0, 10);
     for (const [i, file] of photos.entries()) {
       try {
-        await svc.addDocument(id, { kind: 'autre', name: `${mode === 'depart' ? 'Départ' : 'Retour'} - ${file.name.replace(/\.jpg$/i, '').slice(0, 40) || `photo ${i + 1}`}.jpg`, bytes: new Uint8Array(await file.arrayBuffer()) }, u.email);
+        // Nom donné par le parcours : « Rayure porte latérale — côté droit (départ) ».
+        await svc.addDocument(id, { kind: 'dommage', name: file.name || `Dommage (${mode === 'depart' ? 'départ' : 'retour'}) ${i + 1}.jpg`, bytes: new Uint8Array(await file.arrayBuffer()) }, u.email);
       } catch {
         failed++;
       }

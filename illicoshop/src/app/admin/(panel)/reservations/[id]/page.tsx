@@ -247,12 +247,6 @@ export default async function ReservationDetailPage({ params, searchParams }: { 
                       {p.note && ` · ${p.note}`}
                     </span>
                   </span>
-                  {!p.reconciled && p.status === 'succeeded' && (
-                    <ActionForm action={A.reconcileAction} className="flex items-center gap-2">
-                      <input type="hidden" name="recordId" value={p.id} />
-                      <SubmitButton className="btn btn-outline btn-sm">Rapprocher</SubmitButton>
-                    </ActionForm>
-                  )}
                 </li>
               ))}
             </ul>
@@ -564,7 +558,7 @@ export default async function ReservationDetailPage({ params, searchParams }: { 
               {docs.map((d) => (
                 <li key={d.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5">
                   <span>
-                    <strong>{DOCUMENT_KINDS[d.kind]}</strong> · {d.name}
+                    <strong>{DOCUMENT_KINDS[d.kind] ?? 'Document'}</strong> · {d.name.replace(/\.(jpe?g|png|webp|pdf)$/i, '')}
                     <span className="block text-xs text-muted">
                       {(d.size / 1024).toFixed(0)} Ko · déposé le {fmtShortDateTime(d.uploadedAt)} par {d.by}
                     </span>

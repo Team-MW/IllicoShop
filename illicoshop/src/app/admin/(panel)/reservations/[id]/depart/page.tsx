@@ -54,6 +54,7 @@ export default async function DeparturePage({ params, searchParams }: { params: 
       customer={res.customer.name}
       phone={res.customer.phone}
       ready={ready}
+      docPhotos={{ permis: (res.documents ?? []).filter((d) => d.kind === 'permis').length, identite: (res.documents ?? []).filter((d) => d.kind === 'identite').length }}
       customerInfo={{ licenseNumber: res.customer.licenseNumber ?? '', licenseDate: res.customer.licenseDate ?? '', licensePlace: res.customer.licensePlace ?? '', idNumber: res.customer.idNumber ?? '', address: res.customer.address ?? '', birthDate: res.customer.birthDate ?? '', birthPlace: res.customer.birthPlace ?? '' }}
       licenseChecked={res.dossier.licenseChecked}
       idChecked={res.dossier.idChecked}

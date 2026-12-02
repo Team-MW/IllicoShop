@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { startTransition, useActionState, useEffect, useRef, useState, useTransition } from 'react';
-import { handoverAction, manualPaymentAction, setStatusAction, tpeDepositAction, tpePaymentAction, waiveDepositAction } from '@/app/admin/actions';
+import { handoverAction, manualPaymentAction, setStatusAction, tpeDepositAction, tpePaymentAction, uploadDocumentAction, waiveDepositAction } from '@/app/admin/actions';
 import type { ActionState } from '@/lib/action';
 import { IDLE } from '@/lib/action';
 import { CLEANLINESS, EQUIPMENT, FUEL_LEVELS, boxKey } from '@/lib/contract';
@@ -50,6 +50,8 @@ export interface HandoverProps {
   ready: Ready;
   /** Départ : informations du client déjà connues, à compléter pour le contrat. */
   customerInfo?: CustomerInfo;
+  /** Départ : photos du permis et de la pièce d'identité déjà présentes dans le dossier. */
+  docPhotos?: { permis: number; identite: number };
   licenseChecked: boolean;
   idChecked: boolean;
   /** Le contrat est déjà signé (sur papier ou à l'écran) : inutile de le refaire signer. */
@@ -69,15 +71,15 @@ export interface HandoverProps {
 }
 
 /** Réduit une photo de téléphone (souvent 5 à 10 Mo) à une image légère avant l'envoi. */
-async function shrink(file: File): Promise<Blob | null> {
+async function shrink(file: File, maxSide = 1100, quality = 0.62): Promise<Blob | null> {
   try {
     const bitmap = await createImageBitmap(file);
-    const scale = Math.min(1, 1100 / Math.max(bitmap.width, bitmap.height));
+    const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(bitmap.width * scale);
     canvas.height = Math.round(bitmap.height * scale);
     canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    return await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.62));
+    return await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
   } catch {
     return null;
   }
@@ -232,6 +234,36 @@ export function HandoverWizard(p: HandoverProps) {
       if (res.ok) startRefresh(() => router.refresh());
     });
   };
+  // Photos du permis et de la pièce d'identité : prises à l'étape « Papiers du client », envoyées tout de suite
+  // dans les pièces privées du dossier (elles ne dépendent donc pas de la suite du parcours).
+  const [docShots, setDocShots] = useState<Record<'permis' | 'identite', string[]>>({ permis: [], identite: [] });
+  const [docBusy, setDocBusy] = useState<'permis' | 'identite' | null>(null);
+  const [docError, setDocError] = useState('');
+  const docCount = (k: 'permis' | 'identite') => docShots[k].length + (p.docPhotos?.[k] ?? 0);
+  const shootDoc = async (k: 'permis' | 'identite', files: FileList | null) => {
+    const file = files?.[0];
+    if (!file) return;
+    setDocBusy(k);
+    setDocError('');
+    const blob = await shrink(file, 1800, 0.82);
+    if (!blob) {
+      setDocError('La photo n’a pas pu être lue. Réessayez.');
+      setDocBusy(null);
+      return;
+    }
+    const side = docShots[k].length === 0 && !(p.docPhotos?.[k] ?? 0) ? 'recto' : 'verso';
+    const fd = new FormData();
+    fd.set('id', p.id);
+    fd.set('kind', k);
+    fd.set('file', new File([blob], `${k === 'permis' ? 'Permis de conduire' : 'Pièce d’identité'} — ${side}.jpg`, { type: 'image/jpeg' }));
+    const res = await uploadDocumentAction(IDLE, fd);
+    if (res.ok) {
+      setDocShots((cur) => ({ ...cur, [k]: [...cur[k], URL.createObjectURL(blob)] }));
+      if (k === 'permis') setLicense(true);
+      else setIdDoc(true);
+    } else setDocError(res.message);
+    setDocBusy(null);
+  };
   const [payMeans, setPayMeans] = useState<'tpe' | 'especes' | 'cheque' | 'virement'>('tpe');
   const [payRef, setPayRef] = useState('');
   const [payLast4, setPayLast4] = useState('');
@@ -302,7 +334,7 @@ export function HandoverWizard(p: HandoverProps) {
         ...(pre.encaissement ? [{ id: 'encaissement', title: 'Encaisser la location', help: 'La location doit être réglée avant de remettre les clés.', ok: r.dueCents === 0, why: 'Enregistrez le paiement ci-dessus.' }] : []),
         ...(pre.caution ? [{ id: 'caution', title: 'Caution', help: 'Prenez l’empreinte au terminal, ou indiquez qu’il n’y a pas de caution.', ok: r.deposit === 'ok' || r.deposit === 'none', why: 'Enregistrez la caution ou choisissez « Pas de caution ».' }] : []),
         ...(pre.vehicule ? [{ id: 'vehicule', title: 'Véhicule disponible ?', help: 'Le véhicule doit être rentré de la location précédente.', ok: !r.stillOut, why: 'Faites d’abord le retour de la location précédente.' }] : []),
-        { id: 'client', title: 'Papiers du client', help: 'Contrôlez les originaux, pas des photos.', ok: license && idDoc, why: 'Les deux pièces doivent être vérifiées.' },
+        { id: 'client', title: 'Papiers du client', help: 'Touchez chaque pièce pour la prendre en photo, puis vérifiez l’original.', ok: license && idDoc && docCount('permis') > 0 && docCount('identite') > 0, why: docCount('permis') > 0 && docCount('identite') > 0 ? 'Cochez « Original vérifié » pour les deux pièces.' : 'Prenez en photo le permis et la pièce d’identité.' },
         { id: 'infos', title: 'Informations du client', help: 'Recopiez-les depuis le permis et la pièce d’identité : elles figurent sur le contrat.', ok: infoOk, why: Object.keys(infoErrors).length ? 'Corrigez les champs en rouge.' : 'Complétez les champs marqués d’un astérisque.' },
         { id: 'km', title: 'Kilométrage', help: 'Relevez le compteur du véhicule.', ok: kmOk, why: 'Saisissez le kilométrage affiché au compteur.' },
         { id: 'carburant', title: 'Carburant', help: 'Niveau de la jauge au départ.', ok: !!fuel, why: 'Choisissez le niveau de carburant.' },
@@ -401,7 +433,12 @@ export function HandoverWizard(p: HandoverProps) {
     // Garde-fou : rien n'est envoyé tant que l'on n'est pas sur le dernier écran, tout rempli.
     if (!last || firstBad !== -1 || pending) return;
     const fd = new FormData(e.currentTarget);
-    for (const z of ZONES) zonePhotos(z.id).forEach((ph, i) => fd.append('photos', new File([ph.blob], `${z.label} ${i + 1}.jpg`, { type: 'image/jpeg' })));
+    // Nom lisible dans les pièces du dossier : ce qu'on voit, où, et à quel moment.
+    for (const z of ZONES) {
+      const mine = zonePhotos(z.id);
+      const what = zones[z.id].note.trim().replace(/\s+/g, ' ').slice(0, 60) || (dep ? 'Défaut' : 'Nouveau dommage');
+      mine.forEach((ph, i) => fd.append('photos', new File([ph.blob], `${what.charAt(0).toUpperCase()}${what.slice(1)} — ${z.label.toLowerCase()} (${dep ? 'départ' : 'retour'})${mine.length > 1 ? ` ${i + 1}` : ''}.jpg`, { type: 'image/jpeg' })));
+    }
     // Le brouillon n'est effacé qu'une fois le départ (ou le retour) réellement enregistré : voir l'écran de confirmation.
     startTransition(() => formAction(fd));
   };
@@ -638,8 +675,63 @@ export function HandoverWizard(p: HandoverProps) {
               <strong>{p.customer}</strong>
               <span className="block text-sm text-muted">{p.phone}</span>
             </p>
-            <Toggle name="licenseChecked" value="on" label="Permis de conduire vérifié" hint="Original, en cours de validité, bonne catégorie" checked={license} onChange={setLicense} />
-            <Toggle name="idChecked" value="on" label="Pièce d’identité vérifiée" hint="Carte d’identité ou passeport, au nom du client" checked={idDoc} onChange={setIdDoc} />
+            {(
+              [
+                ['permis', 'Permis de conduire', 'Original, en cours de validité, bonne catégorie', license, setLicense, 'licenseChecked'],
+                ['identite', 'Pièce d’identité', 'Carte d’identité ou passeport, au nom du client', idDoc, setIdDoc, 'idChecked'],
+              ] as const
+            ).map(([k2, label, hint, checked, setChecked, field]) => {
+              const n = docCount(k2);
+              return (
+                <div key={k2} className={`rounded-2xl border-2 p-4 ${n > 0 && checked ? 'border-ink bg-lime/20' : 'border-line bg-white'}`}>
+                  <p className="flex items-center gap-3 text-base font-bold">
+                    <Tick on={n > 0 && checked} /> {label}
+                  </p>
+                  {docShots[k2].length > 0 && (
+                    <ul className="mt-3 grid grid-cols-2 gap-2">
+                      {docShots[k2].map((url, i) => (
+                        <li key={url} className="relative aspect-[3/2] overflow-hidden rounded-xl bg-line">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={url} alt={`${label}, ${i === 0 ? 'recto' : 'verso'}`} className="size-full object-cover" />
+                          <span className="absolute bottom-1 left-1 rounded bg-ink/80 px-1.5 py-0.5 text-[11px] font-bold text-white">{i === 0 && !(p.docPhotos?.[k2] ?? 0) ? 'Recto' : 'Verso'}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {(p.docPhotos?.[k2] ?? 0) > 0 && docShots[k2].length === 0 && <p className="mt-2 text-sm text-muted">Déjà dans le dossier ({p.docPhotos![k2]} photo{p.docPhotos![k2] > 1 ? 's' : ''}).</p>}
+                  {n < 2 && (
+                    <label className={`btn mt-3 w-full cursor-pointer ${n === 0 ? 'btn-primary btn-lg' : 'btn-outline'}`}>
+                      {docBusy === k2 ? 'Envoi de la photo…' : n === 0 ? `Prendre en photo le ${k2 === 'permis' ? 'permis' : 'document'} (recto)` : 'Ajouter le verso (facultatif)'}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        capture="environment"
+                        data-doc={k2}
+                        disabled={!!docBusy}
+                        className="sr-only"
+                        onChange={(e) => {
+                          void shootDoc(k2, e.target.files);
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                  )}
+                  <label className="mt-3 flex min-h-11 cursor-pointer items-center gap-3 text-sm">
+                    <input type="checkbox" name={field} value="on" checked={checked} onChange={(e) => setChecked(e.target.checked)} className="size-5 accent-ink" />
+                    <span>
+                      <strong>Original vérifié</strong>
+                      <span className="block text-muted">{hint}</span>
+                    </span>
+                  </label>
+                </div>
+              );
+            })}
+            {docError && (
+              <p role="alert" className="rounded-2xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-900">
+                {docError}
+              </p>
+            )}
+            <p className="text-xs text-muted">Les photos sont rangées dans les pièces du dossier, en accès réservé à l’agence. Ne photographiez jamais la carte bancaire.</p>
           </div>
         )}
 

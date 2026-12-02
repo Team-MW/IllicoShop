@@ -936,7 +936,7 @@ export async function completeCustomer(resId: string, patch: Partial<Customer>, 
   await updateCustomer(resId, next, actor);
 }
 
-export const DOCUMENT_KINDS: Record<DocumentKind, string> = { identite: 'Pièce d’identité', permis: 'Permis de conduire', justificatif: 'Justificatif de domicile', autre: 'Autre document' };
+export const DOCUMENT_KINDS: Record<DocumentKind, string> = { identite: 'Pièce d’identité', permis: 'Permis de conduire', justificatif: 'Justificatif de domicile', dommage: 'Photo de dommage', autre: 'Autre document' };
 export const MAX_DOCUMENT_BYTES = 4 * 1024 * 1024;
 
 /** Dépôt d'une pièce du dossier (espace privé). Le type réel du fichier est vérifié, pas seulement son nom. */
@@ -954,7 +954,7 @@ export async function addDocument(resId: string, input: { kind: DocumentKind; na
   const doc: CustomerDocument = {
     id,
     kind: input.kind,
-    name: input.name.replace(/[^\w. \-()àâäéèêëîïôöùûüç]/gi, '_').slice(0, 120) || `document.${ext}`,
+    name: input.name.replace(/[^\p{L}\p{N} .,'’()\-–—]/gu, ' ').replace(/\s{2,}/g, ' ').trim().slice(0, 120) || `document.${ext}`,
     mime,
     size: input.bytes.length,
     path: `${before.id}/${id}.${ext}`,

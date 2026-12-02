@@ -4,7 +4,7 @@ import { RowLink } from '@/components/RowLink';
 import { Badge } from '@/components/Badge';
 import { Empty, PageHeader, Panel, Stat } from '@/components/admin';
 import { ActionForm, SubmitButton } from '@/components/forms';
-import { reconcileAction, resolveAlertAction, syncAction } from '../../actions';
+import { resolveAlertAction, syncAction } from '../../actions';
 import { requireUser, roleAtLeast } from '@/lib/auth';
 import { paymentProviderName } from '@/lib/config';
 import { getStore } from '@/lib/db';
@@ -25,7 +25,6 @@ export default async function FinancePage() {
   const held = db.deposits.filter((d) => depositView(d, now) === 'authorized').reduce((s, d) => s + d.amountCents, 0);
   const captured = db.deposits.filter((d) => d.status === 'captured').reduce((s, d) => s + d.capturedCents, 0);
   const alerts = db.alerts.filter((a) => !a.resolvedAt);
-  const toReconcile = [...ok.filter((p) => !p.reconciled), ...db.deposits.filter((d) => !d.reconciled)];
   const payments = [...db.payments].sort((a, b) => b.createdAt - a.createdAt).slice(0, 100);
   const deposits = [...db.deposits].sort((a, b) => b.createdAt - a.createdAt).slice(0, 100);
   const provider = paymentProviderName();
@@ -47,7 +46,7 @@ export default async function FinancePage() {
       <p className="mt-2 text-xs text-muted">Les cautions ne sont jamais comptées dans les encaissements de location.</p>
 
       <div className="mt-5 grid gap-4 sm:mt-6 sm:gap-6 lg:grid-cols-2">
-        <Panel title="Alertes à traiter">
+        <Panel title="Alertes à traiter" className="lg:col-span-2">
           {alerts.length ? (
             <ul className="divide-y divide-line text-sm">
               {alerts.map((a) => (
@@ -68,29 +67,6 @@ export default async function FinancePage() {
             <Empty>Aucune alerte.</Empty>
           )}
         </Panel>
-        <Panel title="Écritures TPE à rapprocher">
-          {toReconcile.length ? (
-            <ul className="divide-y divide-line text-sm">
-              {toReconcile.map((r) => (
-                <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                  <span>
-                    <strong>{euro(r.amountCents)}</strong> · {'capturedCents' in r ? 'Caution' : 'Paiement'} · ticket {r.tpeRef}
-                    <Link href={`/admin/reservations/${r.reservationId}`} className="block text-xs text-muted underline">
-                      {num(r.reservationId)} · {fmtShortDateTime(r.createdAt)}
-                    </Link>
-                  </span>
-                  <ActionForm action={reconcileAction} className="">
-                    <input type="hidden" name="recordId" value={r.id} />
-                    <SubmitButton className="btn btn-outline btn-sm">Rapprocher</SubmitButton>
-                  </ActionForm>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <Empty>Tout est rapproché.</Empty>
-          )}
-        </Panel>
-
         <Panel title="Transactions" className="lg:col-span-2">
           {payments.length ? (
             <div className="overflow-x-auto">

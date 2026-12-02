@@ -122,7 +122,7 @@ export interface Customer {
   idNumber?: string;
 }
 
-export type DocumentKind = 'identite' | 'permis' | 'justificatif' | 'autre';
+export type DocumentKind = 'identite' | 'permis' | 'justificatif' | 'dommage' | 'autre';
 
 /** Pièce du dossier client, stockée dans un espace privé (jamais accessible publiquement). */
 export interface CustomerDocument {
