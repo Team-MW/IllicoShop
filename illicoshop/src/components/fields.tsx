@@ -19,7 +19,8 @@ type Base = {
 };
 
 function useField(p: Base, clean: (v: string) => string) {
-  const [inner, setInner] = useState(() => clean(p.defaultValue ?? ''));
+  // Valeur enregistrée affichée telle quelle : seule la saisie est nettoyée (rien n'est réécrit en silence).
+  const [inner, setInner] = useState(() => p.defaultValue ?? '');
   const value = p.value ?? inner;
   const set = (raw: string) => {
     const v = clean(raw);
@@ -103,7 +104,7 @@ interface Suggestion {
  */
 export function PlaceField({ kind, ...p }: Base & { kind: 'address' | 'city' }) {
   // Commune : lettres, espaces, apostrophes et traits d'union uniquement ; adresse : texte libre (300 caractères).
-  const [value, set] = useField(p, (v) => (kind === 'city' ? cleanName(v) : v.slice(0, 300)));
+  const [value, set] = useField(p, (v) => (kind === 'city' ? v.replace(/[^\p{L}\p{N}\s'’.\-()]/gu, '').slice(0, 120) : v.slice(0, 300)));
   const [items, setItems] = useState<Suggestion[]>([]);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);

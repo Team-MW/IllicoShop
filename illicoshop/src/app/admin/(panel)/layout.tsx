@@ -120,7 +120,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
                   <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <span>
                       <strong>{r.vehicleName}</strong> · {r.customer.name} · en retard de <strong>{info.label}</strong>
-                      {info.days > 0 ? ` · ${info.days} jour${info.days > 1 ? 's' : ''} de retard à facturer` : ' · dans la marge d’une heure'}
+                      {info.days > 0 ? ` · ${info.days} jour${info.days > 1 ? 's' : ''} de retard à facturer` : info.inGrace ? ' · dans la marge d’une heure' : ' · journée entamée déjà payée'}
                     </span>
                     <span className="flex gap-2">
                       <a href={`tel:${r.customer.phone.replace(/[^+\d]/g, '')}`} className="rounded-md bg-white/15 px-2 py-0.5 text-xs font-bold hover:bg-white/25">

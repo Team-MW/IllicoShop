@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation';
 import { Badge } from '@/components/Badge';
 import { Details, Empty, Field, PageHeader, Panel } from '@/components/admin';
 import { CopyButton } from '@/components/CopyButton';
-import { fmtDuration, lateInfo } from '@/lib/lateness';
+import { lateInfo, punctuality } from '@/lib/lateness';
 import { DocField, NameField, PhoneField, PlaceField } from '@/components/fields';
 import { BIRTH_DATE_MIN, LICENSE_DATE_MIN, birthDateMax, licenseDateMax } from '@/lib/validation';
 import { ActionForm, SubmitButton } from '@/components/forms';
@@ -91,7 +91,9 @@ export default async function ReservationDetailPage({ params, searchParams }: { 
             Retour prévu le {fmtDateTime(res.endUtc)}.{' '}
             {late.days > 0
               ? `Si le véhicule est rendu maintenant : ${late.days} jour${late.days > 1 ? 's' : ''} de retard, soit ${euro(late.feeCents)} au tarif du contrat (proposé au décompte du retour).`
-              : 'Encore dans la marge d’une heure : rien n’est facturé pour l’instant.'}
+              : late.inGrace
+                ? 'Encore dans la marge d’une heure : rien n’est facturé pour l’instant.'
+                : 'La journée entamée est déjà payée : rien de plus à facturer pour l’instant.'}
           </p>
           <a href={`tel:${res.customer.phone.replace(/[^+\d]/g, '')}`} className="mt-3 inline-flex rounded-lg bg-red-600 px-3 py-1.5 text-sm font-bold text-white hover:bg-red-700">
             Appeler {res.customer.name} · {res.customer.phone}
@@ -529,11 +531,11 @@ export default async function ReservationDetailPage({ params, searchParams }: { 
               <span className="label">Retour</span>
               {res.return ? (
                 <p className="text-sm">
-                  {res.return.lateMs !== undefined && (
-                    <span className={`mb-1.5 block font-semibold ${res.return.lateMs > 0 ? 'text-red-700' : 'text-emerald-700'}`}>
-                      {res.return.lateMs > 0
-                        ? `Rendu avec ${fmtDuration(res.return.lateMs)} de retard (prévu le ${fmtShortDateTime(res.endUtc)})${res.return.lateDaysCharged ? ` · ${res.return.lateDaysCharged} jour${res.return.lateDaysCharged > 1 ? 's' : ''} de retard facturé${res.return.lateDaysCharged > 1 ? 's' : ''}` : ' · retard non facturé'}`
-                        : 'Rendu à l’heure'}
+                  {punctuality(res.return).known && (
+                    <span className={`mb-1.5 block font-semibold ${punctuality(res.return).late ? 'text-red-700' : 'text-emerald-700'}`}>
+                      {punctuality(res.return).late
+                        ? `${punctuality(res.return).text} (prévu le ${fmtShortDateTime(res.endUtc)})${res.return.lateDaysCharged ? ` · ${res.return.lateDaysCharged} jour${res.return.lateDaysCharged > 1 ? 's' : ''} de retard facturé${res.return.lateDaysCharged > 1 ? 's' : ''}` : ' · retard non facturé'}`
+                        : punctuality(res.return).text}
                     </span>
                   )}
                   {fmtShortDateTime(res.return.atUtc)} · {res.return.km} km ({km} km parcourus) · carburant : {res.return.fuel}

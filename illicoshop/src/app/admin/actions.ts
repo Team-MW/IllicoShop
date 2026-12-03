@@ -89,11 +89,6 @@ export async function createReservationAdminAction(_p: ActionState, fd: FormData
       internalNote: str(fd, 'internalNote'),
     });
     id = res.id;
-    // Réservation saisie par l'agence : confirmée d'emblée, le client reçoit son e-mail (sauf si la case est décochée).
-    if (!fd.get('sendMailShown') || fd.get('sendMail') === 'oui') {
-      const mail = await svc.sendConfirmationMail(id, u.email).catch(() => ({ ok: false, error: 'erreur d’envoi', to: '' }));
-      if (!mail.ok) warning = `e-mail de confirmation non envoyé (${mail.error})`;
-    }
     // Encaissement saisi en même temps : s'il échoue, la réservation existe quand même et l'agent est prévenu.
     const paid = parseEuros(fd.get('paidAmount'), 'Montant encaissé');
     if (paid) {
@@ -104,6 +99,11 @@ export async function createReservationAdminAction(_p: ActionState, fd: FormData
       } catch (e) {
         warning = [warning, `encaissement non enregistré : ${e instanceof AppError ? e.message : 'erreur'}`].filter(Boolean).join(' · ');
       }
+    }
+    // Après l'encaissement : l'e-mail indique ce qui est déjà réglé. Réservation saisie par l'agence : confirmée d'emblée, le client reçoit son e-mail (sauf si la case est décochée).
+    if (!fd.get('sendMailShown') || fd.get('sendMail') === 'oui') {
+      const mail = await svc.sendConfirmationMail(id, u.email).catch(() => ({ ok: false, error: 'erreur d’envoi', to: '' }));
+      if (!mail.ok) warning = `e-mail de confirmation non envoyé (${mail.error})`;
     }
   } catch (e) {
     return failure(e);
@@ -126,7 +126,7 @@ export async function setStatusAction(_p: ActionState, fd: FormData) {
     await svc.setReservationStatus(id, to, u.email, orNull(str(fd, 'note')));
     if (to !== 'confirmee') return;
     // Validation : le client reçoit son e-mail de confirmation. Un échec d'envoi n'annule pas la validation.
-    const mail = await svc.sendConfirmationMail(id, u.email);
+    const mail = await svc.sendConfirmationMail(id, u.email).catch(() => ({ ok: false, error: 'erreur d’envoi', to: '' }));
     return mail.ok ? `Réservation validée. E-mail de confirmation envoyé à ${mail.to}.` : `Réservation validée. L’e-mail n’a pas pu être envoyé : ${mail.error}.`;
   });
 }
@@ -319,7 +319,7 @@ export async function handoverAction(_p: ActionState, fd: FormData) {
     else
       await svc.recordReturn(
         id,
-        { km, fuel, notes: fields.ret_obs ?? '', charges: { lateDays: on(fd, 'chargeLate'), fuelCents: parseEuros(fd.get('f.dc_carburant'), 'Carburant manquant') ?? 0, otherCents: parseEuros(fd.get('f.dc_autres'), 'Autres frais') ?? 0, otherLabel: str(fd, 'f.dc_autres_motif') } },
+        { km, fuel, notes: fields.ret_obs ?? '', charges: { lateDays: Number(fd.get('lateDaysSeen')) || 0, fuelCents: parseEuros(fd.get('f.dc_carburant'), 'Carburant manquant') ?? 0, otherCents: parseEuros(fd.get('f.dc_autres'), 'Autres frais') ?? 0, otherLabel: str(fd, 'f.dc_autres_motif') } },
         u.email,
       );
     // Photos : rangées dans les pièces du dossier. Un échec ici n'annule pas le départ déjà enregistré.

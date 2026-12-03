@@ -56,7 +56,7 @@ export default async function ReturnPage({ params, searchParams }: { params: Pro
       plannedEndLabel={fmtDateTime(res.endUtc)}
       late={(() => {
         const l = lateInfo(res, Date.now());
-        return l ? { label: l.label, days: l.days, feeCents: l.feeCents } : null;
+        return l ? { label: l.label, days: l.days, feeCents: l.feeCents, inGrace: l.inGrace } : null;
       })()}
       pricePerDayCents={res.quote.pricePerDayCents}
       saved={res.contract?.fields ?? {}}

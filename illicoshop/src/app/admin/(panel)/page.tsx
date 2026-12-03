@@ -5,7 +5,7 @@ import { getStore } from '@/lib/db';
 import { computeTotals, currentDeposit, depositView } from '@/lib/finance';
 import { euro } from '@/lib/format';
 import { mailConfigured } from '@/lib/mail';
-import { fmtDuration, lateInfo } from '@/lib/lateness';
+import { lateBillingText, lateInfo, punctuality } from '@/lib/lateness';
 import { cleanupExpired } from '@/lib/services';
 import { fmtDate, fmtShortDate, fmtTime, parisDayStart } from '@/lib/time';
 import type { Reservation } from '@/lib/types';
@@ -60,7 +60,7 @@ export default async function DashboardPage() {
         tone: 'red',
         at: r.endUtc,
         title: `Retour en retard de ${late.label} (prévu le ${fmtShortDate(r.endUtc)} à ${fmtTime(r.endUtc)})`,
-        detail: `${who(r)} · ${r.customer.phone} · ${late.days > 0 ? `${late.days} jour${late.days > 1 ? 's' : ''} de retard = ${euro(late.feeCents)} si rendu maintenant` : 'dans la marge d’une heure, rien de facturé'}`,
+        detail: `${who(r)} · ${r.customer.phone} · ${lateBillingText(late)}`,
         href: `/admin/reservations/${r.id}/retour`,
         action: 'Faire le retour',
       });
@@ -114,7 +114,7 @@ export default async function DashboardPage() {
     const d = new Date(dayStart + 12 * 3_600_000);
     return parisDayStart(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1, 12));
   })();
-  const monthCents = db.payments.filter((p) => p.status === 'succeeded' && p.createdAt >= monthStart).reduce((s, p) => s + (p.kind === 'refund' ? -p.amountCents : p.amountCents), 0);
+  const monthCents = db.payments.filter((p) => p.status === 'succeeded' && p.updatedAt >= monthStart).reduce((s, p) => s + (p.kind === 'refund' ? -p.amountCents : p.amountCents), 0);
   const toCollect = db.reservations.filter((r) => ['confirmee', 'en_cours', 'terminee'].includes(r.status)).reduce((s, r) => s + due(r), 0);
 
   // ── Aujourd'hui, dans l'ordre des heures ──
@@ -197,8 +197,8 @@ export default async function DashboardPage() {
                         {r.number} · {r.customer.name}
                       </span>
                     </span>
-                    <span className={`shrink-0 text-xs font-semibold ${done ? (kind === 'Retour' && (r.return?.lateMs ?? 0) > 0 ? 'text-red-700' : 'text-emerald-700') : lateInfo(r, now) && kind === 'Retour' ? 'text-red-700' : 'text-muted'}`}>
-                      {done ? (kind === 'Retour' && (r.return?.lateMs ?? 0) > 0 ? `Rendu, ${fmtDuration(r.return!.lateMs!)} de retard` : 'Fait ✓') : kind === 'Retour' && lateInfo(r, now) ? `En retard de ${lateInfo(r, now)!.label}` : 'À faire'}
+                    <span className={`shrink-0 text-xs font-semibold ${done ? (kind === 'Retour' && punctuality(r.return).late ? 'text-red-700' : 'text-emerald-700') : lateInfo(r, now) && kind === 'Retour' ? 'text-red-700' : 'text-muted'}`}>
+                      {done ? (kind === 'Retour' && punctuality(r.return).late ? punctuality(r.return).text : 'Fait ✓') : kind === 'Retour' && lateInfo(r, now) ? `En retard de ${lateInfo(r, now)!.label}` : 'À faire'}
                     </span>
                   </Link>
                 </li>

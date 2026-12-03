@@ -143,3 +143,19 @@ test('retard de restitution : durée lisible, marge d’une heure, jours factura
   assert.equal(lateInfo(res, res.endUtc + 26 * 3_600_000)!.days, 2);
   assert.equal(lateInfo({ ...res, return: { atUtc: 0, km: 0, fuel: '', notes: '', by: '' } }, res.endUtc + 3_600_000 * 5), null); // déjà rendu
 });
+
+test('retard : marge d’une heure distincte de « journée déjà payée », prix d’une journée avec options, ponctualité', async () => {
+  const { lateInfo, lateDayCents, lateBillingText, punctuality } = await import('../src/lib/lateness');
+  // Location 8 h → 18 h, rendue à 21 h : 3 h de retard, mais la journée entamée est déjà payée.
+  const start = Date.UTC(2026, 5, 1, 6);
+  const res = { status: 'en_cours' as const, return: null, startUtc: start, endUtc: start + 10 * 3_600_000, quote: { days: 1, pricePerDayCents: 7100, lines: [{ optionId: 'o', label: 'Diable', mode: 'jour' as const, unitCents: 500, totalCents: 500 }] } as never };
+  const info = lateInfo(res, start + 13 * 3_600_000)!;
+  assert.deepEqual([info.days, info.inGrace], [0, false]);
+  assert.match(lateBillingText(info), /journée entamée est déjà payée/);
+  assert.match(lateBillingText(lateInfo(res, start + 10.5 * 3_600_000)!), /marge d’une heure/);
+  assert.equal(lateDayCents({ pricePerDayCents: 7100, lines: [{ optionId: 'o', label: 'Diable', mode: 'jour', unitCents: 500, totalCents: 500 }] }), 7600);
+  assert.equal(lateInfo(res, start + 26 * 3_600_000)!.feeCents, 7600);
+  assert.deepEqual(punctuality({ lateMs: 20 * 60_000 }), { known: true, late: false, text: 'Rendu à l’heure (dans la marge d’une heure)' });
+  assert.equal(punctuality({ lateMs: 2 * 3_600_000 }).late, true);
+  assert.equal(punctuality({}).known, false);
+});

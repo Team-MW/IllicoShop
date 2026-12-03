@@ -8,7 +8,7 @@ import { getStore } from '@/lib/db';
 import { computeTotals, currentDeposit, depositView, depositWindowOpensAt, onlinePaymentAmount } from '@/lib/finance';
 import { DEPOSIT_LABEL, DEPOSIT_TONE, METHOD_LABEL, STATUS_LABEL, STATUS_TONE, euro, euroOr } from '@/lib/format';
 import { holdsSlot } from '@/lib/availability';
-import { fmtDuration, lateInfo } from '@/lib/lateness';
+import { fmtDuration, lateDayCents, lateInfo, punctuality } from '@/lib/lateness';
 import { cleanupExpired, extensionPreview, findByToken } from '@/lib/services';
 import { fmtDateTime, fmtShortDate, fmtShortDateTime, fmtTime } from '@/lib/time';
 import type { ReservationStatus } from '@/lib/types';
@@ -86,7 +86,7 @@ export default async function SuiviPage({ searchParams }: { searchParams: Promis
   const nextStep = stopped
     ? STATUS_HELP[res.status]
     : late
-      ? `Votre retour était prévu le ${fmtDateTime(res.endUtc)} : vous avez ${late.label} de retard. Rapportez le véhicule dès que possible ou ajoutez une journée ci-dessous. Au-delà d’une heure, chaque journée entamée est facturée ${euro(res.quote.pricePerDayCents)}.`
+      ? `Votre retour était prévu le ${fmtDateTime(res.endUtc)} : vous avez ${late.label} de retard. Rapportez le véhicule dès que possible ou ajoutez une journée ci-dessous. Au-delà d’une heure, chaque journée supplémentaire entamée est facturée ${euro(lateDayCents(res.quote))}.`
     : (res.status === 'terminee' || res.status === 'en_cours') && payAmount > 0
       ? res.status === 'terminee'
         ? `Le véhicule a été rendu. Il reste ${euro(payAmount)} à régler (frais constatés au retour) : payez en ligne ci-dessous ou à l’agence.`
@@ -173,9 +173,9 @@ export default async function SuiviPage({ searchParams }: { searchParams: Promis
             <div>
               <dt className="text-muted">Retour</dt>
               <dd className="font-semibold">{fmtDateTime(res.endUtc)}</dd>
-              {res.return?.lateMs !== undefined && (
-                <dd className={`text-sm ${res.return.lateMs > 0 ? 'text-red-700' : 'text-emerald-700'}`}>
-                  {res.return.lateMs > 0 ? `Rendu le ${fmtDateTime(res.return.atUtc)}, avec ${fmtDuration(res.return.lateMs)} de retard` : `Rendu à l’heure, le ${fmtDateTime(res.return.atUtc)}`}
+              {res.return && punctuality(res.return).known && (
+                <dd className={`text-sm ${punctuality(res.return).late ? 'text-red-700' : 'text-emerald-700'}`}>
+                  {punctuality(res.return).late ? `Rendu le ${fmtDateTime(res.return.atUtc)}, avec ${fmtDuration(res.return.lateMs!)} de retard` : `Rendu à l’heure, le ${fmtDateTime(res.return.atUtc)}`}
                 </dd>
               )}
             </div>

@@ -38,9 +38,9 @@ export const normalizeDoc = (raw: string, max: number) =>
 export const isValidLicense = (v: string) => new RegExp(`^[A-Z0-9]{${LICENSE_MIN},${LICENSE_MAX}}$`).test(v);
 export const isValidIdNumber = (v: string) => new RegExp(`^[A-Z0-9]{${ID_MIN},${ID_MAX}}$`).test(v);
 
-/** Nom : lettres (accents compris), espaces, apostrophes, traits d'union et points ; pas de chiffres. */
-export const cleanName = (raw: string) => raw.replace(/[^\p{L}\s'’.\-]/gu, '').replace(/\s{2,}/g, ' ').slice(0, 120);
-export const isValidName = (v: string) => /^\p{L}[\p{L}\s'’.\-]{1,119}$/u.test(v.trim());
+/** Nom : lettres (accents compris), espaces, apostrophes, traits d'union, points, « & » et parenthèses ; pas de chiffres. */
+export const cleanName = (raw: string) => raw.replace(/[^\p{L}\s'’.\-&()]/gu, '').replace(/\s{2,}/g, ' ').slice(0, 120);
+export const isValidName = (v: string) => /^\p{L}[\p{L}\s'’.\-&()]{1,119}$/u.test(v.trim());
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const yearsAgo = (n: number, now = new Date()) => new Date(Date.UTC(now.getUTCFullYear() - n, now.getUTCMonth(), now.getUTCDate()));

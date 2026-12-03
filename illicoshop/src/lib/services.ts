@@ -17,7 +17,7 @@ import { hashPassword, verifyPassword } from './password';
 import { getProvider, ProviderError, type PaymentEvent } from './payments';
 import { billableDays, computeQuote } from './pricing';
 import { confirmationEmail } from './emails';
-import { fmtDuration, lateDays } from './lateness';
+import { fmtDuration, lateDayCents, lateDays, punctuality } from './lateness';
 import { ID_MAX, ID_MIN, LICENSE_MAX, LICENSE_MIN, PHONE_HINT, birthDateError, formatPhone, isValidIdNumber, isValidLicense, isValidName, isValidPhone, licenseDateError, normalizeDoc } from './validation';
 import { sendMail, type MailResult } from './mail';
 import { DAY, HOUR, addParisDays, fmtDateTime, parisYear } from './time';
@@ -89,22 +89,27 @@ export function validatePeriod(startUtc: number | null, endUtc: number | null, n
   return null;
 }
 
-export function validateCustomer(c: Customer, requireLicense: boolean): string | null {
-  if (!isValidName(c.name)) return 'Indiquez un nom et un prénom valides (lettres uniquement).';
-  if (!EMAIL_RE.test(c.email) || c.email.length > 200) return 'Adresse e-mail invalide.';
-  if (!isValidPhone(c.phone)) return `Numéro de téléphone invalide : ${PHONE_HINT}.`;
+/**
+ * Contrôle d'une fiche client. Avec `before` (fiche déjà enregistrée), seules les valeurs modifiées sont contrôlées :
+ * une donnée saisie avant l'arrivée d'une règle ne bloque jamais l'enregistrement du reste (départ, contrat…).
+ */
+export function validateCustomer(c: Customer, requireLicense: boolean, before?: Customer): string | null {
+  const changed = (k: keyof Customer) => !before || (c[k] ?? '') !== (before[k] ?? '');
+  if (changed('name') && !isValidName(c.name)) return 'Indiquez un nom et un prénom valides (lettres uniquement).';
+  if (changed('email') && (!EMAIL_RE.test(c.email) || c.email.length > 200)) return 'Adresse e-mail invalide.';
+  if (changed('phone') && !isValidPhone(c.phone)) return `Numéro de téléphone invalide : ${PHONE_HINT}.`;
   if (requireLicense && !c.licenseNumber) return 'Indiquez votre numéro de permis.';
-  if (c.licenseNumber && !isValidLicense(c.licenseNumber)) return `Numéro de permis invalide : lettres et chiffres uniquement, de ${LICENSE_MIN} à ${LICENSE_MAX} caractères.`;
-  if (c.idNumber && !isValidIdNumber(c.idNumber)) return `Numéro de pièce d’identité invalide : lettres et chiffres uniquement, de ${ID_MIN} à ${ID_MAX} caractères.`;
-  if (c.birthDate) {
+  if (changed('licenseNumber') && c.licenseNumber && !isValidLicense(c.licenseNumber)) return `Numéro de permis invalide : lettres et chiffres uniquement, de ${LICENSE_MIN} à ${LICENSE_MAX} caractères.`;
+  if (changed('idNumber') && c.idNumber && !isValidIdNumber(c.idNumber)) return `Numéro de pièce d’identité invalide : lettres et chiffres uniquement, de ${ID_MIN} à ${ID_MAX} caractères.`;
+  if (changed('birthDate') && c.birthDate) {
     const e = birthDateError(c.birthDate);
     if (e) return e;
   }
-  if (c.licenseDate) {
+  if (changed('licenseDate') && c.licenseDate) {
     const e = licenseDateError(c.licenseDate, c.birthDate);
     if (e) return e;
   }
-  if (c.address && c.address.trim().length < 8) return 'Adresse incomplète : numéro, rue, code postal et ville.';
+  if (changed('address') && c.address && c.address.trim().length < 8) return 'Adresse incomplète : numéro, rue, code postal et ville.';
   return null;
 }
 
@@ -863,6 +868,27 @@ export async function captureDeposit(resId: string, amountCents: number, note: s
     dep.capturedCents = amountCents;
     dep.note = note.trim();
     dep.updatedAt = Date.now();
+    // La somme retenue sur la caution est un vrai encaissement : elle réduit le reste dû (frais de retour, dommages).
+    const now = Date.now();
+    db.payments.push({
+      id: newId('pay'),
+      reservationId: res0.id,
+      kind: 'payment',
+      method: dep.method,
+      amountCents,
+      status: 'succeeded',
+      providerSessionId: null,
+      providerPaymentIntentId: dep.providerPaymentIntentId,
+      providerRefundId: null,
+      tpeRef: dep.tpeRef,
+      last4: dep.last4,
+      reconciled: true,
+      refundOf: null,
+      note: `Retenue sur la caution : ${dep.note}`,
+      by: actor,
+      createdAt: now,
+      updatedAt: now,
+    });
     audit(db, actor, 'caution.encaissement', res0.number, `${euros(amountCents)} sur ${euros(dep.amountCents)} · ${dep.note}`);
   });
 }
@@ -918,7 +944,11 @@ export async function updateCustomer(resId: string, input: Customer, actor: stri
       idNumber: clip(input.idNumber, 60),
     };
     const normalized = normalizeCustomer(customer);
-    const error = validateCustomer(normalized, false);
+    // Valeurs inchangées : gardées telles quelles (même si elles datent d'avant les règles actuelles).
+    for (const k of Object.keys(normalized) as (keyof Customer)[]) {
+      if ((customer[k] ?? '') === (res.customer[k] ?? '')) (normalized as unknown as Record<string, unknown>)[k] = res.customer[k];
+    }
+    const error = validateCustomer(normalized, false, res.customer);
     if (error) throw new AppError(error);
     Object.assign(customer, normalized);
     for (const d of [customer.birthDate, customer.licenseDate]) if (d && !/^\d{4}-\d{2}-\d{2}$/.test(d)) throw new AppError('Date invalide.');
@@ -1115,8 +1145,8 @@ export async function recordDeparture(resId: string, input: { km: number; fuel: 
 export { lateDays } from './lateness';
 
 export interface ReturnCharges {
-  /** Facturer les jours de retard calculés par le serveur. */
-  lateDays?: boolean;
+  /** Jours de retard affichés au client et signés au décompte (0 = non facturé). Jamais plus que le retard réel. */
+  lateDays?: number;
   fuelCents?: number;
   otherCents?: number;
   otherLabel?: string;
@@ -1144,9 +1174,10 @@ export async function recordReturn(resId: string, input: { km: number; fuel: str
       const c = input.charges;
       const extraKm = res.quote.includedKm === null ? 0 : Math.max(0, input.km - res.departure.km - res.quote.includedKm);
       if (extraKm > 0 && res.quote.extraKmCents !== null) add('retour_km', `Kilomètres supplémentaires (${extraKm} km)`, extraKm * res.quote.extraKmCents);
-      const late = lateDays(res, now);
-      if (c.lateDays && late > 0) chargedLateDays = late;
-      if (c.lateDays && late > 0) add('retour_retard', `Retard à la restitution (${late} jour${late > 1 ? 's' : ''})`, late * res.quote.pricePerDayCents);
+      // On facture ce que le client a vu et signé, jamais plus que le retard réel au moment de l'enregistrement.
+      const late = Math.min(Math.max(0, Math.floor(c.lateDays ?? 0)), lateDays(res, now));
+      if (late > 0) chargedLateDays = late;
+      if (late > 0) add('retour_retard', `Retard à la restitution (${late} jour${late > 1 ? 's' : ''})`, late * lateDayCents(res.quote));
       add('retour_carburant', 'Carburant manquant', c.fuelCents ?? 0);
       add('retour_autres', (c.otherLabel ?? '').trim().slice(0, 80) || 'Autres frais', c.otherCents ?? 0);
     }
@@ -1158,7 +1189,8 @@ export async function recordReturn(resId: string, input: { km: number; fuel: str
     }
     // Retard noté dans le dossier, qu'il soit facturé ou non.
     const lateMs = Math.max(0, now - res.endUtc);
-    const lateText = lateMs > 0 ? `rendu avec ${fmtDuration(lateMs)} de retard${chargedLateDays ? ` (${chargedLateDays} jour${chargedLateDays > 1 ? 's' : ''} facturé${chargedLateDays > 1 ? 's' : ''})` : ' (non facturé)'}` : 'rendu à l’heure';
+    const pun = punctuality({ lateMs });
+    const lateText = pun.late ? `rendu avec ${fmtDuration(lateMs)} de retard${chargedLateDays ? ` (${chargedLateDays} jour${chargedLateDays > 1 ? 's' : ''} facturé${chargedLateDays > 1 ? 's' : ''})` : ' (non facturé)'}` : pun.text.charAt(0).toLowerCase() + pun.text.slice(1);
     res.return = { atUtc: now, km: input.km, fuel: input.fuel.trim(), notes: input.notes.trim().slice(0, 2000), by: actor, lateMs, lateDaysCharged: chargedLateDays };
     pushStatus(res, 'terminee', actor, `${lateText.charAt(0).toUpperCase()}${lateText.slice(1)}${addedCents ? ` · frais de retour : ${euros(addedCents)}` : ''}`);
     audit(db, actor, 'reservation.retour', res.number, `${input.km} km · carburant ${input.fuel} · ${lateText}${addedCents ? ` · frais ${euros(addedCents)}` : ''}`);

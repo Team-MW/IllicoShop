@@ -244,7 +244,7 @@ test('retour : frais ajoutés au reste dû (km, retard, carburant), départ bloq
     r.endUtc = Date.now() - 2 * 3_600_000;
   });
   await assert.rejects(svc.recordReturn(a.id, { km: 1250, fuel: '1/2', notes: '', charges: { fuelCents: -5 } }, 'agent@test'), /montant invalide/);
-  const out = await svc.recordReturn(a.id, { km: 1250, fuel: '1/2', notes: 'RAS', charges: { lateDays: true, fuelCents: 2500, otherCents: 1500, otherLabel: 'Nettoyage' } }, 'agent@test');
+  const out = await svc.recordReturn(a.id, { km: 1250, fuel: '1/2', notes: 'RAS', charges: { lateDays: 1, fuelCents: 2500, otherCents: 1500, otherLabel: 'Nettoyage' } }, 'agent@test');
   assert.equal(out.addedCents, 150 * 50 + 10000 + 2500 + 1500);
   const done = await get(a.id);
   assert.deepEqual(done.quote.lines.map((l) => [l.optionId, l.totalCents]), [['retour_km', 7500], ['retour_retard', 10000], ['retour_carburant', 2500], ['retour_autres', 1500]]);
@@ -262,7 +262,7 @@ test('retour : frais ajoutés au reste dû (km, retard, carburant), départ bloq
   await getStore().tx((d) => void (d.reservations.find((x) => x.id === b.id)!.startUtc = Date.now() + 3_600_000));
   await svc.recordDeparture(b.id, { km: 1250, fuel: '1/2' }, 'agent@test');
   // Retour sans frais : le prix ne bouge pas.
-  const free = await svc.recordReturn(b.id, { km: 1300, fuel: '1/2', notes: '', charges: { lateDays: true } }, 'agent@test');
+  const free = await svc.recordReturn(b.id, { km: 1300, fuel: '1/2', notes: '', charges: { lateDays: 1 } }, 'agent@test');
   assert.equal(free.addedCents, 0);
   assert.deepEqual([(await get(b.id)).return!.lateMs, (await get(b.id)).return!.lateDaysCharged], [0, 0]); // rendu avant l'heure prévue : à l'heure
   assert.match((await get(b.id)).history.at(-1)!.note ?? '', /^Rendu à l’heure/);
@@ -288,4 +288,28 @@ test('validation : e-mail de confirmation tenté et noté (sans SMTP : échec pr
   assert.equal(after.depositCents, null);
   await svc.waiveDeposit(r.id, 'agent@test');
   assert.equal((await getStore().read()).reservations.find((x) => x.id === r.id)!.depositCents, 0);
+});
+
+test('données saisies avant les règles actuelles : elles ne bloquent jamais un autre enregistrement', async () => {
+  const startUtc = Date.now() + 30 * DAY;
+  const r = await svc.createReservation({ vehicleId: 'U07', startUtc, endUtc: startUtc + DAY, optionIds: [], customer: { name: 'Ancien Client', email: 'ancien@example.org', phone: '06 00 00 00 03', licenseNumber: 'AB12345' }, idempotencyKey: null, source: 'agence', actor: 'agent@test' });
+  // Valeurs d'avant : nom avec parenthèses, pièce d'identité trop courte.
+  await getStore().tx((d) => void Object.assign(d.reservations.find((x) => x.id === r.id)!.customer, { name: 'Camille Durand (test)', idNumber: 'X1' }));
+  // Le parcours de départ complète la fiche : accepté, les anciennes valeurs sont gardées telles quelles.
+  await svc.completeCustomer(r.id, { address: '10 Rue de la République 31300 Toulouse', birthDate: '1990-03-02', licenseDate: '2012-05-14' }, 'agent@test');
+  const c = (await getStore().read()).reservations.find((x) => x.id === r.id)!.customer;
+  assert.deepEqual([c.name, c.idNumber, c.address], ['Camille Durand (test)', 'X1', '10 Rue de la République 31300 Toulouse']);
+  // Une valeur modifiée, elle, est contrôlée.
+  await assert.rejects(svc.completeCustomer(r.id, { idNumber: 'X2' }, 'agent@test'), /pièce d’identité invalide/);
+});
+
+test('retenue sur la caution : comptée comme un encaissement, elle réduit le reste dû', async () => {
+  const startUtc = Date.now() + 40 * DAY;
+  const r = await svc.createReservation({ vehicleId: 'U04', startUtc, endUtc: startUtc + DAY, optionIds: [], customer: { name: 'Nina Roche', email: 'nina@example.org', phone: '06 00 00 00 04', licenseNumber: 'AB12345' }, idempotencyKey: null, source: 'agence', actor: 'agent@test', pricePerDayOverrideCents: 10000 });
+  await svc.recordTpeDeposit(r.id, { amountCents: 30000, tpeRef: 'TPE-CAUTION-77', last4: '' }, 'agent@test');
+  await svc.captureDeposit(r.id, 4000, 'Nettoyage du véhicule', 'responsable@test');
+  const db = await getStore().read();
+  const t = computeTotals(db.reservations.find((x) => x.id === r.id)!, db.payments);
+  assert.deepEqual([t.paidGrossCents, t.dueCents], [4000, 6000]);
+  assert.match(db.payments.at(-1)!.note ?? '', /Retenue sur la caution : Nettoyage/);
 });

@@ -65,7 +65,7 @@ export interface HandoverProps {
   lateDays: number;
   /** Retour : heure prévue (déjà mise en forme) et retard constaté à l'ouverture du parcours (null = à l'heure). */
   plannedEndLabel?: string;
-  late?: { label: string; days: number; feeCents: number } | null;
+  late?: { label: string; days: number; feeCents: number; inGrace: boolean } | null;
   pricePerDayCents: number;
   /** Saisie déjà enregistrée dans le contrat (reprise d'un parcours interrompu). */
   saved: Record<string, string>;
@@ -242,7 +242,8 @@ export function HandoverWizard(p: HandoverProps) {
   const [docShots, setDocShots] = useState<Record<'permis' | 'identite', string[]>>({ permis: [], identite: [] });
   const [docBusy, setDocBusy] = useState<'permis' | 'identite' | null>(null);
   const [docError, setDocError] = useState('');
-  const docCount = (k: 'permis' | 'identite') => docShots[k].length + (p.docPhotos?.[k] ?? 0);
+  const [docAtOpen] = useState(() => ({ permis: p.docPhotos?.permis ?? 0, identite: p.docPhotos?.identite ?? 0 }));
+  const docCount = (k: 'permis' | 'identite') => docShots[k].length + docAtOpen[k];
   const shootDoc = async (k: 'permis' | 'identite', files: FileList | null) => {
     const file = files?.[0];
     if (!file) return;
@@ -254,7 +255,7 @@ export function HandoverWizard(p: HandoverProps) {
       setDocBusy(null);
       return;
     }
-    const side = docShots[k].length === 0 && !(p.docPhotos?.[k] ?? 0) ? 'recto' : 'verso';
+    const side = docShots[k].length === 0 && !docAtOpen[k] ? 'recto' : 'verso';
     const fd = new FormData();
     fd.set('id', p.id);
     fd.set('kind', k);
@@ -311,7 +312,7 @@ export function HandoverWizard(p: HandoverProps) {
   const driven = !dep && kmNum !== null && p.departureKm !== null ? kmNum - p.departureKm : null;
   const extraKm = driven !== null && p.includedKm !== null ? Math.max(0, driven - p.includedKm) : null;
   const extraKmFee = extraKm !== null && p.extraKmCents !== null ? extraKm * p.extraKmCents : 0;
-  const lateFee = !dep && chargeLate ? p.lateDays * p.pricePerDayCents : 0;
+  const lateFee = !dep && chargeLate ? (p.late?.feeCents ?? p.lateDays * p.pricePerDayCents) : 0;
   const totalDue = extraKmFee + lateFee + cents(fuelFee) + cents(otherFee);
   const zonePhotos = (id: ZoneId) => photos.filter((ph) => ph.zone === id);
   const zoneOk = (id: ZoneId) => zones[id].s === 'ok' || (zones[id].s === 'ko' && (zones[id].note.trim().length > 0 || zonePhotos(id).length > 0));
@@ -337,7 +338,7 @@ export function HandoverWizard(p: HandoverProps) {
         ...(pre.encaissement ? [{ id: 'encaissement', title: 'Encaisser la location', help: 'La location doit être réglée avant de remettre les clés.', ok: r.dueCents === 0, why: 'Enregistrez le paiement ci-dessus.' }] : []),
         ...(pre.caution ? [{ id: 'caution', title: 'Caution', help: 'Prenez l’empreinte au terminal, ou indiquez qu’il n’y a pas de caution.', ok: r.deposit === 'ok' || r.deposit === 'none', why: 'Enregistrez la caution ou choisissez « Pas de caution ».' }] : []),
         ...(pre.vehicule ? [{ id: 'vehicule', title: 'Véhicule disponible ?', help: 'Le véhicule doit être rentré de la location précédente.', ok: !r.stillOut, why: 'Faites d’abord le retour de la location précédente.' }] : []),
-        { id: 'client', title: 'Papiers du client', help: 'Touchez chaque pièce pour la prendre en photo, puis vérifiez l’original.', ok: license && idDoc && docCount('permis') > 0 && docCount('identite') > 0, why: docCount('permis') > 0 && docCount('identite') > 0 ? 'Cochez « Original vérifié » pour les deux pièces.' : 'Prenez en photo le permis et la pièce d’identité.' },
+        { id: 'client', title: 'Papiers du client', help: 'Touchez chaque pièce pour la prendre en photo : elle est alors cochée « Original vérifié » (décochez si l’original pose problème).', ok: license && idDoc && docCount('permis') > 0 && docCount('identite') > 0, why: docCount('permis') > 0 && docCount('identite') > 0 ? 'Cochez « Original vérifié » pour les deux pièces.' : 'Prenez en photo le permis et la pièce d’identité.' },
         { id: 'infos', title: 'Informations du client', help: 'Recopiez-les depuis le permis et la pièce d’identité : elles figurent sur le contrat.', ok: infoOk, why: Object.keys(infoErrors).length ? 'Corrigez les champs en rouge.' : 'Complétez les champs marqués d’un astérisque.' },
         { id: 'km', title: 'Kilométrage', help: 'Relevez le compteur du véhicule.', ok: kmOk, why: 'Saisissez le kilométrage affiché au compteur.' },
         { id: 'carburant', title: 'Carburant', help: 'Niveau de la jauge au départ.', ok: !!fuel, why: 'Choisissez le niveau de carburant.' },
@@ -386,7 +387,10 @@ export function HandoverWizard(p: HandoverProps) {
         if (typeof dft.fuelFee === 'string') setFuelFee(dft.fuelFee);
         if (typeof dft.otherFee === 'string') setOtherFee(dft.otherFee);
         if (dft.info && typeof dft.info === 'object') setInfo((cur) => ({ ...cur, ...dft.info }));
-        if (Number.isInteger(dft.step) && dft.step >= 0 && dft.step < steps.length) setStep(dft.step);
+        if (typeof dft.step === 'string') {
+          const i = steps.findIndex((st) => st.id === dft.step);
+          if (i >= 0) setStep(i);
+        }
         if (typeof dft.sigClient === 'string' || typeof dft.sigAgency === 'string') setSigKey((n) => n + 1);
         if (typeof dft.sigClient === 'string') setSigClient(dft.sigClient);
         if (typeof dft.sigAgency === 'string') setSigAgency(dft.sigAgency);
@@ -399,7 +403,7 @@ export function HandoverWizard(p: HandoverProps) {
   useEffect(() => {
     if (!restored.current) return;
     try {
-      sessionStorage.setItem(draftKey, JSON.stringify({ rev: p.rev, step, km, fuel, clean, equip, zones, license, idDoc, fuelFee, otherFee, sigClient, sigAgency, info }));
+      sessionStorage.setItem(draftKey, JSON.stringify({ rev: p.rev, step: steps[step]?.id, km, fuel, clean, equip, zones, license, idDoc, fuelFee, otherFee, sigClient, sigAgency, info }));
     } catch {
       /* quota ou stockage indisponible */
     }
@@ -501,7 +505,7 @@ export function HandoverWizard(p: HandoverProps) {
           <input type="hidden" name="f.dc_km_montant" value={extraKmFee ? (extraKmFee / 100).toFixed(2).replace('.', ',') : ''} />
           <input type="hidden" name="f.dc_total" value={totalDue ? (totalDue / 100).toFixed(2).replace('.', ',') : ''} />
           <input type="hidden" name="f.dc_jours" value={lateFee ? (lateFee / 100).toFixed(2).replace('.', ',') : ''} />
-          {chargeLate && p.lateDays > 0 && <input type="hidden" name="chargeLate" value="on" />}
+          <input type="hidden" name="lateDaysSeen" value={chargeLate ? p.lateDays : 0} />
         </>
       )}
 
@@ -697,12 +701,12 @@ export function HandoverWizard(p: HandoverProps) {
                         <li key={url} className="relative aspect-[3/2] overflow-hidden rounded-xl bg-line">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img src={url} alt={`${label}, ${i === 0 ? 'recto' : 'verso'}`} className="size-full object-cover" />
-                          <span className="absolute bottom-1 left-1 rounded bg-ink/80 px-1.5 py-0.5 text-[11px] font-bold text-white">{i === 0 && !(p.docPhotos?.[k2] ?? 0) ? 'Recto' : 'Verso'}</span>
+                          <span className="absolute bottom-1 left-1 rounded bg-ink/80 px-1.5 py-0.5 text-[11px] font-bold text-white">{i === 0 && !docAtOpen[k2] ? 'Recto' : 'Verso'}</span>
                         </li>
                       ))}
                     </ul>
                   )}
-                  {(p.docPhotos?.[k2] ?? 0) > 0 && docShots[k2].length === 0 && <p className="mt-2 text-sm text-muted">Déjà dans le dossier ({p.docPhotos![k2]} photo{p.docPhotos![k2] > 1 ? 's' : ''}).</p>}
+                  {docAtOpen[k2] > 0 && docShots[k2].length === 0 && <p className="mt-2 text-sm text-muted">Déjà dans le dossier ({docAtOpen[k2]} photo{docAtOpen[k2] > 1 ? 's' : ''}).</p>}
                   {n < 2 && (
                     <label className={`btn mt-3 w-full cursor-pointer ${n === 0 ? 'btn-primary btn-lg' : 'btn-outline'}`}>
                       {docBusy === k2 ? 'Envoi de la photo…' : n === 0 ? `Prendre en photo le ${k2 === 'permis' ? 'permis' : 'document'} (recto)` : 'Ajouter le verso (facultatif)'}
@@ -797,7 +801,9 @@ export function HandoverWizard(p: HandoverProps) {
                 <p className="mt-2 text-base">
                   {p.late.days > 0
                     ? `${p.late.days} jour${p.late.days > 1 ? 's' : ''} de retard, soit ${euro(p.late.feeCents)} au tarif du contrat. Le montant est proposé au décompte : vous pourrez le retirer pour un geste commercial.`
-                    : 'Dans la marge d’une heure : rien n’est facturé.'}
+                    : p.late.inGrace
+                      ? 'Dans la marge d’une heure : rien n’est facturé.'
+                      : 'La journée entamée est déjà payée : rien de plus à facturer.'}
                 </p>
                 <p className="mt-2 text-sm">Le retard sera noté dans le dossier et sur l’état des lieux.</p>
               </div>
@@ -960,11 +966,11 @@ export function HandoverWizard(p: HandoverProps) {
                       {p.lateDays} jour{p.lateDays > 1 ? 's' : ''} entamé{p.lateDays > 1 ? 's' : ''} au-delà de la durée prévue
                     </span>
                   </dt>
-                  <dd className="text-right font-bold">{chargeLate ? euro(p.lateDays * p.pricePerDayCents) : 'non facturé'}</dd>
+                  <dd className="text-right font-bold">{chargeLate ? euro(lateFee || (p.late?.feeCents ?? 0)) : 'non facturé'}</dd>
                 </div>
               )}
             </dl>
-            {p.lateDays > 0 && <Toggle name="hw-late" label={`Facturer le retard (${euro(p.lateDays * p.pricePerDayCents)})`} hint="Décochez pour un geste commercial" checked={chargeLate} onChange={setChargeLate} />}
+            {p.lateDays > 0 && <Toggle name="hw-late" label={`Facturer le retard (${euro(p.late?.feeCents ?? p.lateDays * p.pricePerDayCents)})`} hint="Décochez pour un geste commercial" checked={chargeLate} onChange={setChargeLate} />}
             {(
               [
                 ['hw-fuelfee', 'f.dc_carburant', 'Carburant manquant (€)', p.departureFuel && fuel && p.departureFuel !== fuel ? `Départ : ${p.departureFuel} · retour : ${fuel}` : 'Laissez vide si le niveau est le même qu’au départ', fuelFee, setFuelFee],
